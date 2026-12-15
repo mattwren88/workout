@@ -96,14 +96,16 @@
   .btn--finish { background: var(--fill); color: var(--on-fill); }
   .btn--finish { border-radius: 14px; font-weight: 800; }
   .btn--finish:disabled { background: #e4e6ea; color: var(--muted); box-shadow: none; }
+  .btn--finish.is-confirm { background: var(--miss-text); color: #fff; }
   .btn--danger { border: 1.5px solid var(--miss-text); }
   .callout { background: var(--ink); border-radius: 16px; }
   .group { margin-top: 12px; border: 0; }
   .group__title { font-weight: 800; }
   .dock.is-live { background: rgb(242 243 245 / 92%); border-top: 0; backdrop-filter: blur(8px); }
-  .dock .rest { border-width: 0; background: #fff; box-shadow: 0 1px 2px rgb(16 24 40 / 10%); }
+  .dock .rest { border-width: 0; background-color: #fff; box-shadow: 0 1px 2px rgb(16 24 40 / 10%); }
   .warm { background: var(--paper); }
   .link { text-decoration: none; color: var(--go); }
+  .link--quiet { color: var(--muted); }
 }
 
 // ======================================================================
@@ -153,6 +155,7 @@
   }
 
   .lift__name--sm { font-size: 28px; }
+  .progress__name { font-size: 24px; white-space: nowrap; }
   .weight { font-size: 44px; font-weight: 400; letter-spacing: 0.01em; }
   .weight--sm { font-size: 34px; }
   .weight--btn { border-bottom: 3px solid var(--fill); }
@@ -253,6 +256,7 @@
 
   .weight { font-size: 24px; font-weight: 700; letter-spacing: 0; }
   .weight--btn { border-bottom: 1px dashed var(--ink); }
+  .progress__name { font-size: 14px; white-space: nowrap; }
 
   // [ 5 ] bracket buttons
   .set {
@@ -287,6 +291,7 @@
     text-shadow: none;
 
     &::before { content: "$ "; }
+    &.is-confirm::before { content: none; }
     &:disabled { color: var(--muted); }
   }
 

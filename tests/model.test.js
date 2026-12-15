@@ -270,3 +270,14 @@ test('plate loadout respects the inventory', async () => {
   t.setPairs(2.5, -2);
   assert.equal(t.plates(140), '45 · closest 135'); // no 2.5s left
 });
+
+test('set progress counts logged and untapped sets', () => {
+  const t = make();
+  assert.deepEqual(t.setProgress(), { done: 0, total: 15, untapped: 0 });
+  t.tapSet('squat', 0, 5, 5, 180);
+  t.tapSet('squat', 1, 5, 5, 180);
+  assert.deepEqual(t.setProgress(), { done: 2, total: 15, untapped: 3 }); // bench/row not started
+  t.setMode('c');
+  t.toggleDayC('cycle');
+  assert.equal(t.setProgress().total, 2 + 3 + 10 + 5 + 1);
+});

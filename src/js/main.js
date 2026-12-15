@@ -1,5 +1,5 @@
 import { Tracker } from './model.js';
-import { render, restInfo, sessionText } from './view.js';
+import { render, restInfo, restInner, sessionText } from './view.js';
 import * as native from './native.js';
 
 const root = document.getElementById('app');
@@ -80,7 +80,8 @@ setInterval(() => {
     const r = restInfo(s, now);
     if (r.up && buzzedFor !== s.restFrom) { buzzedFor = s.restFrom; native.buzz(); }
     root.querySelectorAll('[data-live="rest"]').forEach((el) => {
-      el.textContent = r.label;
+      el.innerHTML = restInner(r);
+      el.style.setProperty('--pct', r.pct + '%');
       el.setAttribute('aria-label', r.aria);
       el.classList.toggle('is-up', r.up);
     });

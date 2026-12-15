@@ -140,7 +140,7 @@ export function fresh() {
     sessionStart: null, returnSeen: null,
     // UI-only state below, never persisted
     tab: 'workout', openWarm: null, restFrom: null, restLift: null, restTarget: 180,
-    confirmReset: false, confirmDel: null, confirmDay: null, healthMsg: '', healthOk: true, backupOpen: false, backupMsg: '', backupOk: true, importText: ''
+    confirmReset: false, confirmDel: null, confirmDay: null, confirmFinish: false, healthMsg: '', healthOk: true, backupOpen: false, backupMsg: '', backupOk: true, importText: ''
   };
 }
 
@@ -389,7 +389,7 @@ export class Tracker {
     const nv = v == null ? target : (v === 0 ? null : v - 1);
     arr[i] = nv;
     sets[key] = arr;
-    const patch = { sets };
+    const patch = { sets, confirmFinish: false };
     if (!s.sessionStart && nv != null) patch.sessionStart = this.now();
     if (nv != null) {
       patch.restLift = key;
@@ -474,6 +474,24 @@ export class Tracker {
     };
   }
 
+  // Sets on today's screen: how many are logged, and how many are still
+  // untapped in lifts already started (finish would count those as 0 reps).
+  setProgress() {
+    const s = this.state;
+    const groups = s.mode === 'c'
+      ? this.dayCExtras().map((d) => ['x:' + d.key, d.sets])
+      : this.plan().map((it) => [it.id, it.sets.length]).concat(this.activeAccs().map((d) => ['x:' + d.key, d.sets]));
+    let done = 0, total = 0, untapped = 0;
+    for (const [key, n] of groups) {
+      const arr = s.sets[key] || [];
+      const logged = arr.slice(0, n).filter((v) => v != null).length;
+      done += logged; total += n;
+      if (logged) untapped += n - logged;
+    }
+    if (s.mode === 'c' && s.dayC.cycle) { total += 1; if (s.cycleDone) done += 1; }
+    return { done, total, untapped };
+  }
+
   sessionMins() {
     const s = this.state;
     return s.sessionStart ? Math.max(1, Math.round((this.now() - s.sessionStart) / 60000)) : null;
@@ -539,7 +557,7 @@ export class Tracker {
       weights, fails, deloads, offers, history, sets: {}, sessionStart: null,
       // Texas Method: bench and press swap after each Friday.
       texasPress: s.program === 'texas' && s.next === 'I' ? (s.texasPress === 'ohp' ? 'bench' : 'ohp') : s.texasPress,
-      next: this.nextDay(), tab: 'history', openWarm: null, restFrom: null, restLift: null
+      next: this.nextDay(), tab: 'history', confirmFinish: false, openWarm: null, restFrom: null, restLift: null
     });
   }
 
