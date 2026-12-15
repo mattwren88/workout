@@ -30,19 +30,27 @@ export function lastText(prev, target) {
   return 'last: ' + wt + ' · ' + (allHit ? 'all ' + target + 's' : (prev.reps || '').replace(/ · /g, ' '));
 }
 
+// Counts down to the rest target, then shows how long you've been over.
 export function restInfo(s, now) {
   const secs = s.restFrom ? Math.max(0, Math.floor((now - s.restFrom) / 1000)) : 0;
   const up = secs >= s.restTarget;
+  const left = Math.max(0, s.restTarget - secs);
   return {
     up,
-    label: up ? 'GO · ' + clock(secs) : 'REST ' + clock(secs) + ' / ' + clock(s.restTarget),
-    aria: 'Rest ' + clock(secs) + '. Tap to clear.'
+    small: up ? 'GO · +' + clock(secs - s.restTarget) : 'REST',
+    big: up ? 'GO' : clock(left),
+    pct: s.restTarget ? Math.min(100, Math.round((secs / s.restTarget) * 100)) : 100,
+    aria: up ? 'Rest done, ' + clock(secs) + ' total. Tap to clear.' : clock(left) + ' rest left. Tap to clear.'
   };
+}
+
+export function restInner(r) {
+  return `<span class="rest__big">${r.big}</span><span class="rest__small">${r.small}</span>`;
 }
 
 export function sessionText(s, now) {
   const secs = s.sessionStart ? Math.max(0, Math.floor((now - s.sessionStart) / 1000)) : 0;
-  return Math.floor(secs / 60) + ' MIN IN';
+  return Math.floor(secs / 60) + ' MIN';
 }
 
 export function render(t, now) {
@@ -65,7 +73,7 @@ export function render(t, now) {
   const restBtn = () => {
     if (!s.restFrom) return '';
     const r = restInfo(s, now);
-    return `<button class="rest${r.up ? ' is-up' : ''}" data-live="rest" aria-label="${r.aria}" ${on(() => t.setState({ restFrom: null, restLift: null }))}>${r.label}</button>`;
+    return `<button class="rest${r.up ? ' is-up' : ''}" data-live="rest" style="--pct:${r.pct}%" aria-label="${r.aria}" ${on(() => t.setState({ restFrom: null, restLift: null }))}>${restInner(r)}</button>`;
   };
 
   const setButtons = (key, n, target, restFull, small) => {
@@ -84,20 +92,21 @@ export function render(t, now) {
   // ---------- LOG ----------
   const logView = () => {
     const ret = !isC ? t.returnInfo() : null;
-    const prog = PROGRAMS[s.program] || PROGRAMS.sl;
+    const program = PROGRAMS[s.program] || PROGRAMS.sl;
+    const prog = t.setProgress();
     // One row picks today's workout and shows what's done this week.
     const done = doneThisWeek(s, now);
     const hasSets = Object.values(s.sets).some((a) => Array.isArray(a) && a.some((v) => v != null));
     const picks = daysFor(s.program).concat('C').map((d) => {
       const sel = d === 'C' ? isC : (!isC && d === s.next);
       const did = done.has(d);
-      return `<button class="day${sel ? ' is-on' : ''}${did ? ' is-done' : ''}" aria-pressed="${sel}" aria-label="${DAY_TITLES[d]}${did ? ', done this week' : ''}" ${on(() => t.pickDay(d, hasSets))}>${s.confirmDay === d ? 'SWITCH?' : (d.length === 1 && 'ABC'.includes(d) ? 'DAY ' + d : shortDay(d))}${did ? '<span class="day__tick" aria-hidden="true">✓</span>' : ''}</button>`;
+      return `<button class="day${sel ? ' is-on' : ''}${did ? ' is-done' : ''}" aria-pressed="${sel}" aria-label="${DAY_TITLES[d]}${did ? ', done this week' : ''}" ${on(() => t.pickDay(d, hasSets))}>${s.confirmDay === d ? 'SWITCH?' : `${did ? '<span class="day__tick" aria-hidden="true">✓</span>' : ''}${d.length === 1 && 'ABC'.includes(d) ? 'DAY ' + d : shortDay(d)}`}</button>`;
     }).join('');
     let html = `<header class="head">
+      <div class="eyebrow">${esc(dateText(now))} · ${isC ? 'IN-BETWEEN DAY' : program.name}</div>
       <div class="head__top">
-        <div><div class="eyebrow">${esc(dateText(now))} · ${isC ? 'IN-BETWEEN DAY' : prog.name}</div>
-        <h1 class="title">${isC ? 'Day C' : DAY_TITLES[s.next]}</h1></div>
-        ${s.sessionStart ? `<div class="eyebrow" data-live="session">${sessionText(s, now)}</div>` : ''}
+        <h1 class="title">${isC ? 'Day C' : DAY_TITLES[s.next]}</h1>
+        <div class="head__stat"><b>${prog.done}/${prog.total}</b> SETS${s.sessionStart ? ` · <span data-live="session">${sessionText(s, now)}</span>` : ''}</div>
       </div>
       <div class="days" role="group" aria-label="Today's workout">${picks}</div>
     </header>`;
@@ -128,11 +137,18 @@ export function render(t, now) {
       }
     }
 
+    // Untapped sets in a started lift count as 0 reps, so confirm before finishing.
+    const finishTap = () => {
+      if (!isC && prog.untapped && !s.confirmFinish) { t.setState({ confirmFinish: true }); return; }
+      t.finish(); t.syncHealth();
+    };
     if (s.history.length < 3) html += '<p class="note center note--pad">Tap a set when you hit every rep. Tap again to count down missed reps.</p>';
     // Once a set is logged, Finish and the rest timer dock to the bottom of the screen.
     html += `<div class="dock${anyLogged ? ' is-live' : ''}">
       ${restBtn()}
-      <button class="btn btn--finish" ${anyLogged ? '' : 'disabled'} ${on(() => { t.finish(); t.syncHealth(); })}>Finish ${isC ? 'Day C' : DAY_TITLES[s.next]}</button>
+      <button class="btn btn--finish${s.confirmFinish ? ' is-confirm' : ''}" ${anyLogged ? '' : 'disabled'} ${on(finishTap)}>${s.confirmFinish
+        ? `<span>Finish anyway?</span><small>${prog.untapped} untapped ${prog.untapped === 1 ? 'set' : 'sets'} = missed</small>`
+        : 'Finish ' + (isC ? 'Day C' : DAY_TITLES[s.next])}</button>
     </div>`;
     return html;
   };
@@ -249,7 +265,7 @@ export function render(t, now) {
       return `<section class="session">
         <div class="row row--base"><h2 class="lift__name">${esc(title)}</h2><div class="eyebrow">${esc(dateText(h.date))}${h.mins ? ' · ' + h.mins + ' min' : ''}</div></div>
         ${lifts}
-        <div class="right"><button class="link link--sm${confirming ? ' is-danger' : ''}" ${on(() => (confirming ? t.deleteSession(idx) : t.setState({ confirmDel: key })))}>${confirming ? 'TAP AGAIN TO DELETE' : 'DELETE'}</button></div>
+        <div class="right"><button class="link link--sm link--quiet${confirming ? ' is-danger' : ''}" ${on(() => (confirming ? t.deleteSession(idx) : t.setState({ confirmDel: key })))}>${confirming ? 'TAP AGAIN TO DELETE' : 'delete'}</button></div>
       </section>`;
     }).join('');
     return html;
@@ -356,18 +372,21 @@ export function render(t, now) {
     let html = `<header class="head head--plain">
       <button class="link link--sm" ${on(() => t.setState({ tab: 'settings' }))}>← SETUP</button>
       <h1 class="title">Which program?</h1></header>`;
-    html += QUIZ.map((item) => `<section class="block"><h2 class="label">${item.q.toUpperCase()}</h2>
+    const quizHtml = QUIZ.map((item) => `<section class="block"><h2 class="label">${item.q.toUpperCase()}</h2>
       <div class="stack">${item.options.map(([val, label]) => {
         const sel = quiz[item.key] === val;
         return `<button class="seg seg--left${sel ? ' is-on' : ''}" aria-pressed="${sel}" ${on(() => t.setState({ quiz: { ...quiz, [item.key]: sel ? undefined : val } }))}>${label}</button>`;
       }).join('')}</div></section>`).join('');
     const current = rec.id === s.program;
+    const answered = Object.values(quiz).some(Boolean);
     html += `<section class="callout">
       <div class="eyebrow eyebrow--paper">SUGGESTED FOR YOU</div>
       <div class="callout__title">${PROGRAMS[rec.id].name}</div>
       <div>${rec.why}${stalls >= 2 && !quiz.exp ? ` Your log shows ${stalls} lifts that have deloaded twice.` : ''}</div>
       ${current ? '<div><b>You’re already on it.</b></div>' : `<button class="btn btn--paper" ${on(() => { t.setProgram(rec.id); t.setState({ tab: 'workout' }); })}>USE ${PROGRAMS[rec.id].name}</button>`}
     </section>`;
+    html += `<p class="note note--pad">${answered ? 'Updated from your answers below.' : 'Based on your log so far. Answer below to sharpen it.'}</p>`;
+    html += quizHtml;
     html += '<div class="label label--pad">ALL PROGRAMS</div>';
     html += Object.keys(PROGRAMS).map((k) => {
       const g = GUIDE[k], on_ = s.program === k;
@@ -393,17 +412,17 @@ export function render(t, now) {
     const L = t.loadout(target);
     const setW = (x) => t.setState({ calcW: Math.max(s.bar, round2(x)) });
     const maxP = PLATE_SIZES[s.unit][0];
-    const plateEl = (p) => `<div class="plate" style="height:${Math.round(40 + 90 * Math.sqrt(p / maxP))}px">${fmt(p)}</div>`;
+    const plateEl = (p) => `<div class="plate ${bumper(p, s.unit)}" style="height:${Math.round(40 + 90 * Math.sqrt(p / maxP))}px">${fmt(p)}</div>`;
     let html = `<header class="head head--plain">
       <button class="link link--sm" ${on(() => t.setState({ tab: 'settings' }))}>← SETUP</button>
       <h1 class="title">Plates</h1></header>`;
     html += `<section class="block"><h2 class="label">CALCULATOR</h2>
       <div class="calc">
-        <button class="pm" aria-label="Down 10 ${s.unit}" ${on(() => setW(target - (s.unit === 'kg' ? 5 : 10)))}>&minus;&minus;</button>
-        <button class="pm" aria-label="Down ${fmt(stepW)} ${s.unit}" ${on(() => setW(target - stepW))}>&minus;</button>
+        <button class="pm" aria-label="Down 10 ${s.unit}" ${on(() => setW(target - (s.unit === 'kg' ? 5 : 10)))}>&minus;${s.unit === 'kg' ? 5 : 10}</button>
+        <button class="pm" aria-label="Down ${fmt(stepW)} ${s.unit}" ${on(() => setW(target - stepW))}>&minus;${fmt(stepW)}</button>
         <div class="calc__w">${fmt(target)}<span class="weight__unit"> ${s.unit}</span></div>
-        <button class="pm" aria-label="Up ${fmt(stepW)} ${s.unit}" ${on(() => setW(target + stepW))}>+</button>
-        <button class="pm" aria-label="Up 10 ${s.unit}" ${on(() => setW(target + (s.unit === 'kg' ? 5 : 10)))}>++</button>
+        <button class="pm" aria-label="Up ${fmt(stepW)} ${s.unit}" ${on(() => setW(target + stepW))}>+${fmt(stepW)}</button>
+        <button class="pm" aria-label="Up 10 ${s.unit}" ${on(() => setW(target + (s.unit === 'kg' ? 5 : 10)))}>+${s.unit === 'kg' ? 5 : 10}</button>
       </div>
       <div class="barviz" aria-label="Each side: ${L.plates.length ? L.plates.map(fmt).join(', ') : 'empty bar'}">
         <div class="barviz__sleeve"></div>${L.plates.map(plateEl).join('')}<div class="barviz__end"></div>
@@ -436,6 +455,13 @@ export function render(t, now) {
 
 // One- or three-letter label for chips and the switch button.
 function shortDay(d) { return { M: 'MON', W: 'WED', F: 'FRI', V: 'VOL', R: 'REC', I: 'INT' }[d] || d; }
+
+// Competition bumper colours by size (kg: 25 red, 20 blue, 15 yellow, 10 green,
+// 5 white; lb bumpers follow the same order). Smaller change plates stay plain.
+function bumper(p, unit) {
+  const order = unit === 'kg' ? [25, 20, 15, 10, 5] : [55, 45, 35, 25, 10];
+  return ['plate--red', 'plate--blue', 'plate--yellow', 'plate--green', 'plate--white'][order.indexOf(p)] || 'plate--change';
+}
 
 function doneThisWeek(s, now) {
   const d = new Date(now);
@@ -471,7 +497,7 @@ export function progressRows(s) {
       name: lift.name, color: lift.color, stroke: lift.stroke,
       points: coords.map((c) => c.join(',')).join(' '),
       endX: end[0], endY: end[1], current: fmt(current),
-      delta: (diff > 0 ? '+' : '') + fmt(diff) + ' ' + s.unit + ' since ' + shortDate(pts[0].date),
+      delta: (diff > 0 ? '+' : '') + fmt(diff) + ' ' + s.unit + ' · ' + shortDate(pts[0].date),
       aria: lift.name + ': ' + pts.length + ' sessions, from ' + fmt(first) + ' to ' + fmt(pts[pts.length - 1].w) + ' ' + s.unit + ', next ' + fmt(current)
     });
   }
