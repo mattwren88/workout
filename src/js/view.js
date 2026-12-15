@@ -164,23 +164,44 @@ export function render(t, now) {
     if (s.fails[id] > 0) last += ' · miss ' + s.fails[id] + '/3';
     const nextScheme = LADDER[sk];
     const offer = !!s.offers[id] && !!nextScheme && s.program === 'sl';
+    // Warm-ups: optional sets you can tap, ramping to the work weight.
+    const warm = !ramp ? t.warmSets(id, w) : [];
+    const warmLog = s.sets['w:' + id] || [];
+    const warmCount = warm.length;
+    const warmDone = warm.filter((_, i) => warmLog[i]).length;
+    const plateLine = (x) => (x <= s.bar ? 'empty bar' : t.plates(x) + ' per side');
+    const warmPanel = () => {
+      const adjust = `<div class="warm__adjust"><span class="note">Adjust ${linear ? 'working' : (s.program === 'madcow' ? 'top-set' : 'base')} weight</span><div class="pms">${pm(lift.name, () => t.adjust(id, -1), () => t.adjust(id, 1))}</div></div>`;
+      if (ramp) {
+        // Ramp programs: the work sets already climb, so list their plates.
+        return `<div class="warm"><div class="warm__label">PLATES PER SIDE</div>${item.sets.map((x, i) => `<div class="warm__line"><span>Set ${i + 1} · ${fmt(x.w)}</span><span>${t.plates(x.w)}</span></div>`).join('')}${adjust}</div>`;
+      }
+      const next = warm.findIndex((_, i) => !warmLog[i]);
+      const nextW = next < 0 ? w : warm[next].w;
+      return `<div class="warm">
+        <div class="warm__label">WARM-UP <span>${warmCount ? warmDone + '/' + warmCount + ' · optional' : 'none needed at this weight'}</span></div>
+        ${warmCount ? `<div class="sets">${warm.map((x, i) => {
+          const did = !!warmLog[i];
+          return `<div class="set-col"><button class="set set--warm${did ? ' is-full' : ''}" aria-label="Warm-up ${i + 1}: ${x.reps} reps at ${fmt(x.w)} ${s.unit}${did ? ', done' : ''}" ${on(() => t.tapWarm(id, i, warmCount))}>×${x.reps}</button><div class="set-w">${fmt(x.w)}</div></div>`;
+        }).join('')}</div>` : ''}
+        <div class="warm__next"><b>${next < 0 ? 'Work sets' : 'Next'}: ${fmt(nextW)} ${s.unit}</b> · ${plateLine(nextW)}</div>
+        ${adjust}</div>`;
+    };
     return `<section class="lift">
       <div class="stripe" style="background:${lift.color}"></div>
       <div class="lift__body">
         <div class="lift__head">
           <div><h2 class="lift__name">${lift.name}</h2>
-          <div class="note">${esc(item.label)}${s.deloads[id] > 0 && s.program === 'sl' ? ' · deloads ' + s.deloads[id] : ''}</div></div>
+          <div class="lift__meta"><span class="note">${esc(item.label)}${s.deloads[id] > 0 && s.program === 'sl' ? ' · deloads ' + s.deloads[id] : ''}</span>
+          <button class="link link--sm warm__toggle" aria-expanded="${open}" ${on(toggle)}>${open ? 'hide ▴' : (warmCount ? `warm-up ${warmDone}/${warmCount} ▾` : 'plates ▾')}</button></div></div>
           <button class="weight weight--btn" aria-expanded="${open}" aria-label="${fmt(w)} ${s.unit}. Tap for warm-up, plates and to adjust." ${on(toggle)}>${fmt(w)}<span class="weight__unit"> ${s.unit}</span></button>
         </div>
         ${offer ? `<div class="offer"><div>This lift has stalled through two deloads. Fewer sets usually gets it moving again.</div>
           <div class="grid2"><button class="btn btn--ink" ${on(() => t.acceptOffer(id))}>SWITCH TO ${schemeLabel(nextScheme)}</button>
           <button class="btn btn--ghost" ${on(() => t.declineOffer(id))}>NOT NOW</button></div></div>` : ''}
+        ${open ? warmPanel() : ''}
         ${ramp ? rampButtons(id, item.sets, s.restGood) : setButtons(id, item.sets.length, item.sets[0].reps, s.restGood)}
-        <div class="lift__foot"><div>${esc(last)}</div>${`<button class="link link--sm" aria-expanded="${open}" ${on(toggle)}>${open ? 'hide ▴' : (w <= s.bar || ramp ? 'plates ▾' : 'warm-up ▾')}</button>`}</div>
-        ${open ? `<div class="warm"><div class="warm__row warm__row--head"><div>SETS</div><div>${s.unit.toUpperCase()}</div><div>PLATES / SIDE</div></div>
-          ${(linear || !ramp ? t.warmups(id, w, item.sets.length + '×' + item.sets[0].reps) : item.sets.map((x) => ({ reps: '1×' + x.reps, weightText: fmt(x.w), plates: t.plates(x.w), work: x.w === w })))
-            .map((r) => `<div class="warm__row${r.work ? ' is-work' : ''}"><div>${r.reps}</div><div>${r.weightText}</div><div>${r.plates}</div></div>`).join('')}
-          <div class="warm__adjust"><span class="note">Adjust ${linear ? 'working' : (s.program === 'madcow' ? 'top-set' : 'base')} weight</span><div class="pms">${pm(lift.name, () => t.adjust(id, -1), () => t.adjust(id, 1))}</div></div></div>` : ''}
+        <div class="lift__foot"><div>${esc(last)}</div></div>
       </div></section>`;
   };
 
@@ -260,7 +281,7 @@ export function render(t, now) {
         const c = m ? m.color : kindColor(l);
         return `<div class="entry"><div class="stripe stripe--thin" style="background:${c}"></div>
           <div class="grow"><div class="row"><b>${esc(l.name)}</b><b class="nowrap">${esc(l.weightText)}</b></div>
-          <div class="row note"><div>${esc(l.reps)}</div><div class="right">${esc(l.outcome || '')}</div></div></div></div>`;
+          <div class="row note"><div>${esc(l.reps)}${l.warm ? ' · warm-up ' + esc(l.warm) : ''}</div><div class="right">${esc(l.outcome || '')}</div></div></div></div>`;
       }).join('');
       return `<section class="session">
         <div class="row row--base"><h2 class="lift__name">${esc(title)}</h2><div class="eyebrow">${esc(dateText(h.date))}${h.mins ? ' · ' + h.mins + ' min' : ''}</div></div>

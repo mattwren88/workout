@@ -1,7 +1,7 @@
 // Program data, state and all training logic. No DOM here, so it runs under node:test.
 // Ported from reference/Main.dc.html (the Claude Design prototype).
 
-import { planFor, daysFor, madcowBump } from './programs.js';
+import { planFor, daysFor, madcowBump, isLinear } from './programs.js';
 
 export const STORAGE_KEY = 'fivebyfive.v1';
 
@@ -96,7 +96,10 @@ export const THEMES = [
   { id: 'ledger', name: 'LEDGER', blurb: 'Paper and ink', swatch: ['#F3EEE2', '#1D1B17', '#FF5A36'] },
   { id: 'clean', name: 'CLEAN', blurb: 'Soft cards, round sets', swatch: ['#F2F3F5', '#FFFFFF', '#2563EB'] },
   { id: 'iron', name: 'IRON', blurb: 'Gym poster, dark', swatch: ['#0B0B0B', '#F4F4F4', '#FFD400'] },
-  { id: 'terminal', name: 'TERMINAL', blurb: 'Green screen, dark', swatch: ['#050A06', '#3DFF7A', '#22A64C'] }
+  { id: 'terminal', name: 'TERMINAL', blurb: 'Green screen, dark', swatch: ['#050A06', '#3DFF7A', '#22A64C'] },
+  { id: 'logbook', name: 'LOGBOOK', blurb: 'Handwritten notebook', swatch: ['#FBF8EF', '#24407A', '#D8433A'] },
+  { id: 'arcade', name: 'ARCADE', blurb: '8-bit, dark', swatch: ['#1B0B3A', '#FF4FD8', '#3CF2FF'] },
+  { id: 'soft', name: 'SOFT', blurb: 'Bubbly and pastel', swatch: ['#EEF0FB', '#FFB6C8', '#7C6CF2'] }
 ];
 // Earlier theme names map to their nearest replacement.
 const THEME_RENAMES = { chalk: 'iron', blueprint: 'terminal' };
@@ -325,6 +328,29 @@ export class Tracker {
     return list;
   }
 
+  // Warm-up sets as individual taps: '2×5' on the bar becomes two sets of 5.
+  warmSets(id, w) {
+    const out = [];
+    for (const row of this.warmups(id, w)) {
+      if (row.work) continue;
+      const [n, reps] = row.reps.split('×').map(Number);
+      for (let i = 0; i < n; i++) out.push({ reps, w: Number(row.weightText) });
+    }
+    return out;
+  }
+
+  // Warm-ups are optional: a tap marks one done, a second tap clears it.
+  tapWarm(id, i, n) {
+    const s = this.state;
+    const key = 'w:' + id;
+    const arr = (s.sets[key] || []).slice();
+    while (arr.length < n) arr.push(null);
+    arr[i] = arr[i] ? null : true;
+    const patch = { sets: { ...s.sets, [key]: arr } };
+    if (!s.sessionStart && arr[i]) patch.sessionStart = this.now();
+    this.save(patch);
+  }
+
   adjust(id, dir) {
     const s = this.state, w = { ...s.weights };
     const inc = Math.min(s.incs[id], step(s.unit));
@@ -548,7 +574,11 @@ export class Tracker {
           outcome = 'repeat · miss ' + fails[id] + '/3';
         }
       }
-      logged.push({ id, name: LIFTS[id].name, w: item.top, unit: s.unit, ok, scheme: sk, weightText: fmt(item.top) + ' ' + s.unit, reps: reps.join(' '), outcome });
+      const entry = { id, name: LIFTS[id].name, w: item.top, unit: s.unit, ok, scheme: sk, weightText: fmt(item.top) + ' ' + s.unit, reps: reps.join(' '), outcome };
+      const warm = s.sets['w:' + id] || [];
+      const warmTotal = isLinear(s.program) ? this.warmSets(id, item.top).length : 0;
+      if (warmTotal && warm.some(Boolean)) entry.warm = warm.slice(0, warmTotal).filter(Boolean).length + '/' + warmTotal;
+      logged.push(entry);
     }
     this.activeAccs().forEach((d) => { const e = this.logExtra(d, s.sets['x:' + d.key] || []); if (e) logged.push(e); });
     if (!logged.length) return;
