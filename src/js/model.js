@@ -150,7 +150,7 @@ export function fresh() {
     program: 'sl', texasPress: 'bench', unit: 'lb', bar: 45, incs: defaultIncs('lb'), restGood: 180,
     weights: defaults('lb'), fails: zeros(), deloads: zeros(), schemes: defaultSchemes(),
     offers: {}, accs: {}, accW: {}, accSR: {}, dayC: { kb: true, cycle: false }, cycleMins: 45,
-    cycleDone: false, healthSync: false, inventory: defaultInventory(), theme: 'ledger', font: 'auto', mode: 'bar', next: 'A', sets: {}, history: [],
+    cycleDone: false, healthSync: false, inventory: defaultInventory(), theme: 'ledger', font: 'auto', onboarded: false, mode: 'bar', next: 'A', sets: {}, history: [],
     sessionStart: null, returnSeen: null,
     // UI-only state below, never persisted
     tab: 'workout', openWarm: null, restFrom: null, restLift: null, restTarget: 180,
@@ -164,7 +164,7 @@ export function persisted(m) {
     v: 3, program: m.program, texasPress: m.texasPress, unit: m.unit, bar: m.bar, incs: m.incs, restGood: m.restGood,
     weights: m.weights, fails: m.fails, deloads: m.deloads, schemes: m.schemes, offers: m.offers,
     accs: m.accs, accW: m.accW, accSR: m.accSR, dayC: m.dayC, cycleMins: m.cycleMins,
-    cycleDone: m.cycleDone, healthSync: m.healthSync, inventory: m.inventory, theme: m.theme, font: m.font, mode: m.mode, next: m.next, sets: m.sets,
+    cycleDone: m.cycleDone, healthSync: m.healthSync, inventory: m.inventory, theme: m.theme, font: m.font, onboarded: m.onboarded, mode: m.mode, next: m.next, sets: m.sets,
     history: m.history, sessionStart: m.sessionStart, returnSeen: m.returnSeen
   };
 }
@@ -193,6 +193,8 @@ export function absorb(s, p) {
   const th = THEME_RENAMES[p.theme] || p.theme;
   s.theme = THEMES.some((x) => x.id === th) ? th : 'ledger';
   s.font = FONTS.some((x) => x.id === p.font) ? p.font : 'auto';
+  // Anyone restoring a log is past first run.
+  s.onboarded = p.onboarded === true || s.history.length > 0;
   const inv = obj(p.inventory), dInv = defaultInventory();
   s.inventory = { lb: Object.keys(obj(inv.lb)).length ? inv.lb : dInv.lb, kg: Object.keys(obj(inv.kg)).length ? inv.kg : dInv.kg };
   // 'kb' was the prototype's kettlebell mode; it is now Day C.
@@ -361,6 +363,18 @@ export class Tracker {
     const patch = { sets: { ...s.sets, [key]: arr } };
     if (!s.sessionStart && arr[i]) patch.sessionStart = this.now();
     this.save(patch);
+  }
+
+  // Typed weight: clamped to the bar, kept to quarter units.
+  setWeight(id, value) {
+    if (!(id in this.state.weights) || !isFinite(value)) return;
+    this.save({ weights: { ...this.state.weights, [id]: Math.max(this.state.bar, roundTo(value, 0.25)) } });
+  }
+
+  // Show the setup nudge until a weight is set, a session is logged or it's dismissed.
+  isFirstRun() {
+    const s = this.state, d = defaults(s.unit);
+    return !s.onboarded && !s.history.length && Object.keys(d).every((id) => s.weights[id] === d[id]);
   }
 
   adjust(id, dir) {

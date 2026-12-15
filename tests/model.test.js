@@ -306,3 +306,16 @@ test('font choice persists and falls back to the theme default', () => {
   b.restore(JSON.stringify(old));
   assert.equal(b.state.font, 'auto');
 });
+
+test('typed weights clamp to the bar and first-run nudge clears', () => {
+  const t = make();
+  assert.equal(t.isFirstRun(), true);
+  t.setWeight('squat', 227.3);
+  assert.equal(t.state.weights.squat, 227.25);
+  assert.equal(t.isFirstRun(), false);
+  t.setWeight('bench', 10);
+  assert.equal(t.state.weights.bench, 45);
+  const u = make();
+  u.save({ onboarded: true });
+  assert.equal(u.isFirstRun(), false);
+});
