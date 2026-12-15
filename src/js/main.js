@@ -68,6 +68,22 @@ root.addEventListener('click', (e) => {
   if (fn) fn();
 });
 
+// Typed numbers commit on change (blur or Enter), then re-render.
+root.addEventListener('change', (e) => {
+  const key = e.target.dataset && e.target.dataset.num;
+  if (!key) return;
+  const v = parseFloat(e.target.value);
+  if (!isFinite(v)) { draw(); return; }
+  if (key === 'calc') tracker.setState({ calcW: Math.max(tracker.state.bar, Math.round(v * 4) / 4) });
+  else if (key.startsWith('weight:')) tracker.setWeight(key.slice(7), v);
+});
+root.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.dataset && e.target.dataset.num) e.target.blur();
+});
+root.addEventListener('focusin', (e) => {
+  if (e.target.dataset && e.target.dataset.num) e.target.select();
+});
+
 // Text fields update state without re-rendering, so focus and caret survive.
 root.addEventListener('input', (e) => {
   const key = e.target.dataset && e.target.dataset.input;

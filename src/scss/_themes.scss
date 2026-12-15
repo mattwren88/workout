@@ -343,7 +343,7 @@
 
   .title { font-size: 54px; font-weight: 400; letter-spacing: 0; transform: rotate(-1deg); }
   .eyebrow, .label { font-size: 15px; letter-spacing: 0.02em; text-transform: none; }
-  .note { font-size: 16px; }
+  .note, .lift__foot, .head__stat, .set-w, .warm__next, .warm__label { font-size: 16px; }
   .head { border-bottom: 2px solid var(--miss); }
 
   .lift { border-bottom: 0; }
@@ -517,6 +517,7 @@
 
   .stripe { flex-basis: 6px; border-radius: 6px; }
   .lift__name, .group__title { font-weight: 600; letter-spacing: 0; }
+  .progress__name { white-space: nowrap; }
   .weight { font-weight: 700; letter-spacing: 0; }
   .weight--btn { border-bottom: 0; color: var(--go); }
 

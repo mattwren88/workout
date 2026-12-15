@@ -111,6 +111,15 @@ export function render(t, now) {
       <div class="days" role="group" aria-label="Today's workout">${picks}</div>
     </header>`;
 
+    if (t.isFirstRun()) {
+      html += `<section class="callout">
+        <div class="callout__title">New here?</div>
+        <div>Every lift starts at the empty bar. If you already lift, set your starting weights first. You can type them in.</div>
+        <div class="grid2">
+          <button class="btn btn--paper" ${on(() => t.setState({ tab: 'settings', setupOpen: { training: true } }))}>SET WEIGHTS</button>
+          <button class="btn btn--outline-paper" ${on(() => t.save({ onboarded: true }))}>START AT THE BAR</button>
+        </div></section>`;
+    }
     if (ret) {
       html += `<section class="callout">
         <div class="callout__title">Welcome back</div>
@@ -309,8 +318,8 @@ export function render(t, now) {
     const srLinks = (base) => {
       const d = t.def(base);
       return `<div class="cfg__links">
-        <button class="link link--sm link--muted" aria-label="${base.name} sets, now ${d.sets}. Tap to change." ${on(() => t.cycleSR(base.key, 'sets'))}>${d.sets} sets</button>
-        <button class="link link--sm link--muted" aria-label="${base.name} reps, now ${d.reps}. Tap to change." ${on(() => t.cycleSR(base.key, 'reps'))}>× ${d.reps}</button>${base.note ? `<span class="note">${base.note}</span>` : ''}</div>`;
+        <button class="chip-btn" aria-label="${base.name} sets, now ${d.sets}. Tap to change." ${on(() => t.cycleSR(base.key, 'sets'))}>${d.sets} sets</button>
+        <button class="chip-btn" aria-label="${base.name} reps, now ${d.reps}. Tap to change." ${on(() => t.cycleSR(base.key, 'reps'))}>× ${d.reps}</button>${base.note ? `<span class="note">${base.note}</span>` : ''}</div>`;
     };
     let html = `<header class="head head--plain"><h1 class="title">${icon('setup')}Setup</h1></header>`;
     let gh;
@@ -321,17 +330,17 @@ export function render(t, now) {
     gh += section('MAIN LIFTS', Object.keys(LIFTS).map((id) => {
       const l = LIFTS[id];
       const sch = s.program === 'madcow' ? 'top set' : (s.program === 'texas' ? (id === 'dead' ? '1×5' : '5-rep target') : schemeLabel(t.schemeFor(id)));
-      const inc = s.program === 'madcow' ? '+2.5% / week' : '+' + fmt(s.incs[id]) + ' ' + s.unit + (s.program === 'texas' ? ' / week' : ' / session');
+      const inc = s.program === 'madcow' ? '+2.5%' : '+' + fmt(s.incs[id]) + ' ' + s.unit;
       const incLocked = s.program === 'madcow' || (s.program === 'texas' && id === 'row');
       return `<div class="cfg"><div class="stripe stripe--thin" style="background:${l.color}"></div>
         <div class="grow"><div class="progress__name">${l.name}</div><div class="cfg__links">
-          <button class="link link--sm link--muted${locked ? ' is-locked' : ''}" ${locked ? 'disabled' : ''} aria-label="Change ${l.name} sets and reps, now ${sch}" ${on(() => t.cycleScheme(id))}>${sch}</button>
-          <button class="link link--sm link--muted${incLocked ? ' is-locked' : ''}" ${incLocked ? 'disabled' : ''} aria-label="Change ${l.name} increment, now ${inc}" ${on(() => t.cycleInc(id))}>${inc}</button></div></div>
+          <button class="chip-btn${locked ? ' is-locked' : ''}" ${locked ? 'disabled' : ''} aria-label="Change ${l.name} sets and reps, now ${sch}" ${on(() => t.cycleScheme(id))}>${sch}</button>
+          <button class="chip-btn${incLocked ? ' is-locked' : ''}" ${incLocked ? 'disabled' : ''} aria-label="Change ${l.name} increment, now ${inc}" ${on(() => t.cycleInc(id))}>${inc}</button></div></div>
         <button class="pm" aria-label="Lower ${l.name} weight" ${on(() => t.adjust(id, -1))}>&minus;</button>
-        <div class="cfg__w">${fmt(s.weights[id])}</div>
+        <input class="cfg__w num" type="number" inputmode="decimal" step="any" min="0" value="${fmt(s.weights[id])}" aria-label="${l.name} weight in ${s.unit}" data-num="weight:${id}">
         <button class="pm" aria-label="Raise ${l.name} weight" ${on(() => t.adjust(id, 1))}>+</button></div>`;
     }).join(''), isLinear(s.program)
-      ? 'Hit every rep and the lift goes up next time; miss and it repeats; three misses in a row drops it 10%. Tap sets × reps or the increment to change them. After two deloads the log offers a lower-volume step: 5×5 → 3×5 → 3×3.'
+      ? 'Hit every rep and the lift goes up next time; miss and it repeats; three misses in a row drops it 10%. Tap a weight to type it. The chips set sets × reps and how much is added after a good session. After two deloads the log offers a lower-volume step: 5×5 → 3×5 → 3×3.'
       : (s.program === 'madcow'
         ? 'Weights are your top set of 5: Monday for squat, bench and row; Wednesday for press and deadlift. The ramps are worked out from them. Texas Method doesn\'t use row.'
         : 'Weights are your Friday 5-rep targets (deadlift: its Monday 1×5). Monday and Wednesday are worked out from them. Row isn\'t part of Texas Method.'));
@@ -446,7 +455,7 @@ export function render(t, now) {
       <div class="calc">
         <button class="pm" aria-label="Down 10 ${s.unit}" ${on(() => setW(target - (s.unit === 'kg' ? 5 : 10)))}>&minus;${s.unit === 'kg' ? 5 : 10}</button>
         <button class="pm" aria-label="Down ${fmt(stepW)} ${s.unit}" ${on(() => setW(target - stepW))}>&minus;${fmt(stepW)}</button>
-        <div class="calc__w">${fmt(target)}<span class="weight__unit"> ${s.unit}</span></div>
+        <label class="calc__w"><input class="num" type="number" inputmode="decimal" step="any" min="0" value="${fmt(target)}" aria-label="Target weight in ${s.unit}" data-num="calc"><span class="weight__unit"> ${s.unit}</span></label>
         <button class="pm" aria-label="Up ${fmt(stepW)} ${s.unit}" ${on(() => setW(target + stepW))}>+${fmt(stepW)}</button>
         <button class="pm" aria-label="Up 10 ${s.unit}" ${on(() => setW(target + (s.unit === 'kg' ? 5 : 10)))}>+${s.unit === 'kg' ? 5 : 10}</button>
       </div>
