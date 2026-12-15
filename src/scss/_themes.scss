@@ -501,6 +501,7 @@
   }
 
   .head { border-bottom: 0; }
+  .title__icon { stroke: var(--go); }
   .eyebrow, .label { letter-spacing: 0.04em; font-weight: 600; }
 
   .lift,
@@ -562,6 +563,17 @@
   .link--quiet { color: var(--muted); }
   .seg--day:not(.is-on) { border: 0; }
 }
+
+// ======================================================================
+// FONT OVERRIDES (Setup → Font). Last, so they win over any theme.
+// ======================================================================
+:root[data-font="grotesk"] { --display: "Bricolage Grotesque", sans-serif; --mono: "Space Mono", monospace; }
+:root[data-font="sans"] { --display: "Inter", system-ui, sans-serif; --mono: "Inter", system-ui, sans-serif; }
+:root[data-font="mono"] { --display: "Space Mono", monospace; --mono: "Space Mono", monospace; }
+:root[data-font="rounded"] { --display: "Fredoka", sans-serif; --mono: "Fredoka", sans-serif; }
+:root[data-font="hand"] { --display: "Patrick Hand", cursive; --mono: "Patrick Hand", cursive; }
+:root[data-font="poster"] { --display: "Bebas Neue", sans-serif; --mono: "Inter", system-ui, sans-serif; }
+:root[data-font="pixel"] { --display: "Press Start 2P", monospace; --mono: "Space Mono", monospace; }
 
 @keyframes blink {
   50% { opacity: 0; }

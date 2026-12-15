@@ -49,6 +49,8 @@ function applyTheme(name) {
 function draw() {
   const s = tracker.state;
   applyTheme(s.theme);
+  if (s.font === 'auto') document.documentElement.removeAttribute('data-font');
+  else document.documentElement.dataset.font = s.font;
   const main = document.getElementById('main');
   const scroll = main && s.tab === lastTab ? main.scrollTop : 0;
   const out = render(tracker, Date.now());

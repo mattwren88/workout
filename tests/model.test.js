@@ -295,3 +295,14 @@ test('warm-up sets are optional taps and land in history', () => {
   t.finish();
   assert.equal(t.state.history[0].lifts[0].warm, '1/5');
 });
+
+test('font choice persists and falls back to the theme default', () => {
+  const t = make();
+  t.save({ font: 'hand' });
+  const b = make();
+  b.restore(t.backupText());
+  assert.equal(b.state.font, 'hand');
+  const old = JSON.parse(t.backupText()); old.font = 'comic';
+  b.restore(JSON.stringify(old));
+  assert.equal(b.state.font, 'auto');
+});

@@ -101,6 +101,17 @@ export const THEMES = [
   { id: 'arcade', name: 'ARCADE', blurb: '8-bit, dark', swatch: ['#1B0B3A', '#FF4FD8', '#3CF2FF'] },
   { id: 'soft', name: 'SOFT', blurb: 'Bubbly and pastel', swatch: ['#EEF0FB', '#FFB6C8', '#7C6CF2'] }
 ];
+// Fonts override a theme's own pair (display for headings and numbers, mono for the rest).
+export const FONTS = [
+  { id: 'auto', name: 'THEME’S OWN', family: null },
+  { id: 'grotesk', name: 'GROTESK', family: '"Bricolage Grotesque"' },
+  { id: 'sans', name: 'SANS', family: 'Inter' },
+  { id: 'mono', name: 'MONO', family: '"Space Mono"' },
+  { id: 'rounded', name: 'ROUNDED', family: 'Fredoka' },
+  { id: 'hand', name: 'HANDWRITTEN', family: '"Patrick Hand"' },
+  { id: 'poster', name: 'POSTER', family: '"Bebas Neue"' },
+  { id: 'pixel', name: 'PIXEL', family: '"Press Start 2P"' }
+];
 // Earlier theme names map to their nearest replacement.
 const THEME_RENAMES = { chalk: 'iron', blueprint: 'terminal' };
 
@@ -139,7 +150,7 @@ export function fresh() {
     program: 'sl', texasPress: 'bench', unit: 'lb', bar: 45, incs: defaultIncs('lb'), restGood: 180,
     weights: defaults('lb'), fails: zeros(), deloads: zeros(), schemes: defaultSchemes(),
     offers: {}, accs: {}, accW: {}, accSR: {}, dayC: { kb: true, cycle: false }, cycleMins: 45,
-    cycleDone: false, healthSync: false, inventory: defaultInventory(), theme: 'ledger', mode: 'bar', next: 'A', sets: {}, history: [],
+    cycleDone: false, healthSync: false, inventory: defaultInventory(), theme: 'ledger', font: 'auto', mode: 'bar', next: 'A', sets: {}, history: [],
     sessionStart: null, returnSeen: null,
     // UI-only state below, never persisted
     tab: 'workout', openWarm: null, restFrom: null, restLift: null, restTarget: 180,
@@ -153,7 +164,7 @@ export function persisted(m) {
     v: 3, program: m.program, texasPress: m.texasPress, unit: m.unit, bar: m.bar, incs: m.incs, restGood: m.restGood,
     weights: m.weights, fails: m.fails, deloads: m.deloads, schemes: m.schemes, offers: m.offers,
     accs: m.accs, accW: m.accW, accSR: m.accSR, dayC: m.dayC, cycleMins: m.cycleMins,
-    cycleDone: m.cycleDone, healthSync: m.healthSync, inventory: m.inventory, theme: m.theme, mode: m.mode, next: m.next, sets: m.sets,
+    cycleDone: m.cycleDone, healthSync: m.healthSync, inventory: m.inventory, theme: m.theme, font: m.font, mode: m.mode, next: m.next, sets: m.sets,
     history: m.history, sessionStart: m.sessionStart, returnSeen: m.returnSeen
   };
 }
@@ -181,6 +192,7 @@ export function absorb(s, p) {
   s.healthSync = p.healthSync === true;
   const th = THEME_RENAMES[p.theme] || p.theme;
   s.theme = THEMES.some((x) => x.id === th) ? th : 'ledger';
+  s.font = FONTS.some((x) => x.id === p.font) ? p.font : 'auto';
   const inv = obj(p.inventory), dInv = defaultInventory();
   s.inventory = { lb: Object.keys(obj(inv.lb)).length ? inv.lb : dInv.lb, kg: Object.keys(obj(inv.kg)).length ? inv.kg : dInv.kg };
   // 'kb' was the prototype's kettlebell mode; it is now Day C.
