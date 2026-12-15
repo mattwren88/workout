@@ -1,7 +1,7 @@
 // Program data, state and all training logic. No DOM here, so it runs under node:test.
 // Ported from reference/Main.dc.html (the Claude Design prototype).
 
-import { planFor, daysFor, madcowBump } from './programs.js';
+import { planFor, daysFor, madcowBump, isLinear } from './programs.js';
 
 export const STORAGE_KEY = 'fivebyfive.v1';
 
@@ -96,7 +96,21 @@ export const THEMES = [
   { id: 'ledger', name: 'LEDGER', blurb: 'Paper and ink', swatch: ['#F3EEE2', '#1D1B17', '#FF5A36'] },
   { id: 'clean', name: 'CLEAN', blurb: 'Soft cards, round sets', swatch: ['#F2F3F5', '#FFFFFF', '#2563EB'] },
   { id: 'iron', name: 'IRON', blurb: 'Gym poster, dark', swatch: ['#0B0B0B', '#F4F4F4', '#FFD400'] },
-  { id: 'terminal', name: 'TERMINAL', blurb: 'Green screen, dark', swatch: ['#050A06', '#3DFF7A', '#22A64C'] }
+  { id: 'terminal', name: 'TERMINAL', blurb: 'Green screen, dark', swatch: ['#050A06', '#3DFF7A', '#22A64C'] },
+  { id: 'logbook', name: 'LOGBOOK', blurb: 'Handwritten notebook', swatch: ['#FBF8EF', '#24407A', '#D8433A'] },
+  { id: 'arcade', name: 'ARCADE', blurb: '8-bit, dark', swatch: ['#1B0B3A', '#FF4FD8', '#3CF2FF'] },
+  { id: 'soft', name: 'SOFT', blurb: 'Bubbly and pastel', swatch: ['#EEF0FB', '#FFB6C8', '#7C6CF2'] }
+];
+// Fonts override a theme's own pair (display for headings and numbers, mono for the rest).
+export const FONTS = [
+  { id: 'auto', name: 'THEME’S OWN', family: null },
+  { id: 'grotesk', name: 'GROTESK', family: '"Bricolage Grotesque"' },
+  { id: 'sans', name: 'SANS', family: 'Inter' },
+  { id: 'mono', name: 'MONO', family: '"Space Mono"' },
+  { id: 'rounded', name: 'ROUNDED', family: 'Fredoka' },
+  { id: 'hand', name: 'HANDWRITTEN', family: '"Patrick Hand"' },
+  { id: 'poster', name: 'POSTER', family: '"Bebas Neue"' },
+  { id: 'pixel', name: 'PIXEL', family: '"Press Start 2P"' }
 ];
 // Earlier theme names map to their nearest replacement.
 const THEME_RENAMES = { chalk: 'iron', blueprint: 'terminal' };
@@ -136,7 +150,7 @@ export function fresh() {
     program: 'sl', texasPress: 'bench', unit: 'lb', bar: 45, incs: defaultIncs('lb'), restGood: 180,
     weights: defaults('lb'), fails: zeros(), deloads: zeros(), schemes: defaultSchemes(),
     offers: {}, accs: {}, accW: {}, accSR: {}, dayC: { kb: true, cycle: false }, cycleMins: 45,
-    cycleDone: false, healthSync: false, inventory: defaultInventory(), theme: 'ledger', mode: 'bar', next: 'A', sets: {}, history: [],
+    cycleDone: false, healthSync: false, inventory: defaultInventory(), theme: 'ledger', font: 'auto', mode: 'bar', next: 'A', sets: {}, history: [],
     sessionStart: null, returnSeen: null,
     // UI-only state below, never persisted
     tab: 'workout', openWarm: null, restFrom: null, restLift: null, restTarget: 180,
@@ -150,7 +164,7 @@ export function persisted(m) {
     v: 3, program: m.program, texasPress: m.texasPress, unit: m.unit, bar: m.bar, incs: m.incs, restGood: m.restGood,
     weights: m.weights, fails: m.fails, deloads: m.deloads, schemes: m.schemes, offers: m.offers,
     accs: m.accs, accW: m.accW, accSR: m.accSR, dayC: m.dayC, cycleMins: m.cycleMins,
-    cycleDone: m.cycleDone, healthSync: m.healthSync, inventory: m.inventory, theme: m.theme, mode: m.mode, next: m.next, sets: m.sets,
+    cycleDone: m.cycleDone, healthSync: m.healthSync, inventory: m.inventory, theme: m.theme, font: m.font, mode: m.mode, next: m.next, sets: m.sets,
     history: m.history, sessionStart: m.sessionStart, returnSeen: m.returnSeen
   };
 }
@@ -178,6 +192,7 @@ export function absorb(s, p) {
   s.healthSync = p.healthSync === true;
   const th = THEME_RENAMES[p.theme] || p.theme;
   s.theme = THEMES.some((x) => x.id === th) ? th : 'ledger';
+  s.font = FONTS.some((x) => x.id === p.font) ? p.font : 'auto';
   const inv = obj(p.inventory), dInv = defaultInventory();
   s.inventory = { lb: Object.keys(obj(inv.lb)).length ? inv.lb : dInv.lb, kg: Object.keys(obj(inv.kg)).length ? inv.kg : dInv.kg };
   // 'kb' was the prototype's kettlebell mode; it is now Day C.
@@ -323,6 +338,29 @@ export class Tracker {
     const list = rows.map((r) => ({ reps: r.reps, weightText: fmt(r.w), plates: this.plates(r.w), work: false }));
     list.push({ reps: label || schemeLabel(this.schemeFor(id)), weightText: fmt(w), plates: this.plates(w), work: true });
     return list;
+  }
+
+  // Warm-up sets as individual taps: '2×5' on the bar becomes two sets of 5.
+  warmSets(id, w) {
+    const out = [];
+    for (const row of this.warmups(id, w)) {
+      if (row.work) continue;
+      const [n, reps] = row.reps.split('×').map(Number);
+      for (let i = 0; i < n; i++) out.push({ reps, w: Number(row.weightText) });
+    }
+    return out;
+  }
+
+  // Warm-ups are optional: a tap marks one done, a second tap clears it.
+  tapWarm(id, i, n) {
+    const s = this.state;
+    const key = 'w:' + id;
+    const arr = (s.sets[key] || []).slice();
+    while (arr.length < n) arr.push(null);
+    arr[i] = arr[i] ? null : true;
+    const patch = { sets: { ...s.sets, [key]: arr } };
+    if (!s.sessionStart && arr[i]) patch.sessionStart = this.now();
+    this.save(patch);
   }
 
   adjust(id, dir) {
@@ -548,7 +586,11 @@ export class Tracker {
           outcome = 'repeat · miss ' + fails[id] + '/3';
         }
       }
-      logged.push({ id, name: LIFTS[id].name, w: item.top, unit: s.unit, ok, scheme: sk, weightText: fmt(item.top) + ' ' + s.unit, reps: reps.join(' '), outcome });
+      const entry = { id, name: LIFTS[id].name, w: item.top, unit: s.unit, ok, scheme: sk, weightText: fmt(item.top) + ' ' + s.unit, reps: reps.join(' '), outcome };
+      const warm = s.sets['w:' + id] || [];
+      const warmTotal = isLinear(s.program) ? this.warmSets(id, item.top).length : 0;
+      if (warmTotal && warm.some(Boolean)) entry.warm = warm.slice(0, warmTotal).filter(Boolean).length + '/' + warmTotal;
+      logged.push(entry);
     }
     this.activeAccs().forEach((d) => { const e = this.logExtra(d, s.sets['x:' + d.key] || []); if (e) logged.push(e); });
     if (!logged.length) return;

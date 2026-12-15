@@ -349,23 +349,42 @@ p { margin: 0; }
 .warm {
   display: flex;
   flex-direction: column;
-  padding: 8px 10px;
+  gap: 10px;
+  padding: 12px;
   background: var(--inset);
   border-radius: var(--radius);
 }
 
-.warm__row {
-  display: grid;
-  grid-template-columns: 44px 56px 1fr;
-  gap: 6px;
-  padding: 2px 0;
+.warm__label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+
+  span { font-weight: 400; letter-spacing: 0.02em; }
+}
+
+.warm__next { font-size: 13px; color: var(--muted); }
+.warm__next b { color: var(--ink); }
+
+.warm__line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
   font-size: 13px;
   color: var(--muted);
 
-  &.is-work { color: var(--ink); font-weight: 700; }
+  span:first-child { color: var(--ink); }
 }
 
-.warm__row--head { font-size: 11px; letter-spacing: 0.06em; padding-bottom: 4px; }
+.lift__meta { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 12px; }
+.warm__toggle { min-height: 32px; padding: 0; text-align: left; }
+
+// Warm-up sets: same shape as work sets, a size down and lighter
+.set--warm { width: 44px; height: 44px; font-size: 15px; opacity: 0.85; }
+.set--warm.is-full { opacity: 1; }
 
 .finish {
   display: flex;
@@ -658,6 +677,38 @@ textarea {
 .theme__txt small { font-size: 11px; font-weight: 400; color: var(--muted); }
 
 .progress .note { white-space: nowrap; }
+
+.title__icon {
+  width: 0.62em;
+  height: 0.62em;
+  margin-right: 0.18em;
+  vertical-align: -0.02em;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.fonts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+
+.font {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 56px;
+  padding: 8px 10px;
+  border: 2px solid var(--rule);
+  border-radius: var(--radius);
+  background: transparent;
+  text-align: left;
+
+  &.is-on { border-color: var(--ink); }
+}
+
+.font__sample { font-family: var(--display); font-size: 20px; line-height: 1.1; }
+.font__name { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; color: var(--muted); }
 
 .link--quiet { color: var(--muted); font-weight: 400; text-transform: none; }
 

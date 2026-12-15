@@ -172,6 +172,7 @@
   }
 
   .set--sm { width: 48px; height: 48px; font-size: 26px; }
+  .set--warm { width: 46px; height: 46px; font-size: 22px; }
 
   .day,
   .tab,
@@ -274,6 +275,8 @@
     &.is-miss { background: transparent; border: 0; color: var(--miss-text); }
   }
 
+  .set--warm { min-width: 0; font-size: 13px; }
+
   .day,
   .tab,
   .seg,
@@ -305,6 +308,272 @@
   .chip.is-done,
   .plate { text-shadow: none; }
 }
+
+// ======================================================================
+// LOGBOOK: a training diary. Ruled paper, blue pen, hand-drawn boxes
+// ======================================================================
+:root[data-theme="logbook"] {
+  --paper: #fbf8ef;
+  --ink: #24407a;
+  --muted: #6b7a99;
+  --rule: #c9d6ee;
+  --dash: #8aa0c8;
+  --inset: #f3efe2;
+  --miss: #d8433a;
+  --miss-text: #c0392b;
+  --go: #2f8a4c;
+  --white: #fffdf6;
+  --acc: #b9b2a0;
+  --kb: #6b7a99;
+  --fill: #24407a;
+  --on-fill: #fbf8ef;
+  --display: "Patrick Hand", "Comic Sans MS", cursive;
+  --mono: "Patrick Hand", "Comic Sans MS", cursive;
+  --radius: 255px 12px 225px 12px / 12px 225px 12px 255px;
+
+  body { font-size: 17px; }
+
+  // Ruled lines and a red margin, scrolling with the page
+  .main {
+    background:
+      linear-gradient(90deg, transparent 10px, #f2b8b4 10px 11px, transparent 11px),
+      repeating-linear-gradient(to bottom, transparent 0 31px, var(--rule) 31px 32px);
+    background-attachment: local;
+  }
+
+  .title { font-size: 54px; font-weight: 400; letter-spacing: 0; transform: rotate(-1deg); }
+  .eyebrow, .label { font-size: 15px; letter-spacing: 0.02em; text-transform: none; }
+  .note { font-size: 16px; }
+  .head { border-bottom: 2px solid var(--miss); }
+
+  .lift { border-bottom: 0; }
+  .stripe { flex-basis: 10px; border-radius: 3px; opacity: 0.55; }
+  .lift__name { font-size: 30px; font-weight: 400; letter-spacing: 0; }
+  .lift__name--sm { font-size: 25px; }
+  .weight { font-size: 34px; font-weight: 400; letter-spacing: 0; }
+  .weight__unit { font-size: 16px; }
+
+  .weight--btn {
+    border-bottom: 0;
+    text-decoration: underline wavy var(--miss) 2px;
+    text-underline-offset: 6px;
+  }
+
+  .set {
+    border: 2px solid var(--dash);
+    font-size: 24px;
+    color: var(--muted);
+
+    &.is-full { background: transparent; color: var(--ink); border: 2.5px solid var(--ink); }
+
+    // A ticked box, like ticking off sets in a notebook
+    &.is-full::after { content: "✓"; position: absolute; margin: -22px 0 0 18px; color: var(--go); font-size: 22px; }
+    &.is-miss { background: transparent; border: 2.5px solid var(--miss); }
+  }
+
+  .set { position: relative; }
+
+  .day,
+  .tab,
+  .seg,
+  .btn,
+  .pm { border-width: 2px; font-size: 18px; font-weight: 400; letter-spacing: 0.02em; }
+
+  .day:not(.is-on),
+  .tab:not(.is-on) { border-color: transparent; }
+
+  .btn--finish { font-size: 26px; }
+  .warm { border: 1.5px dashed var(--dash); background: var(--white); }
+  .group__title { font-size: 26px; font-weight: 400; }
+  .progress__name { font-size: 20px; font-weight: 400; }
+  .dock.is-live { border-top: 2px solid var(--miss); }
+}
+
+// ======================================================================
+// ARCADE: 8-bit. Pixel type, hard drop shadows, neon on midnight purple
+// ======================================================================
+:root[data-theme="arcade"] {
+  --paper: #1b0b3a;
+  --ink: #f4ecff;
+  --muted: #a99bd6;
+  --rule: #3d2a6e;
+  --dash: #6b55a8;
+  --inset: #261452;
+  --miss: #ff5c5c;
+  --miss-text: #ff7a7a;
+  --go: #3cf2ff;
+  --white: #261452;
+  --acc: #7e6bb8;
+  --kb: #c8bdf0;
+  --fill: #ff4fd8;
+  --on-fill: #1b0b3a;
+  --display: "Press Start 2P", monospace;
+  --radius: 0;
+
+  body { background-image: radial-gradient(#2e1a5c 1px, transparent 1px); background-size: 16px 16px; }
+
+  .title { font-size: clamp(20px, 6.6vw, 28px); font-weight: 400; letter-spacing: 0; line-height: 1.3; color: var(--fill); text-shadow: 3px 3px 0 var(--go); }
+  .head { border-bottom: 4px dashed var(--go); }
+
+  .lift__name,
+  .group__title,
+  .progress__name,
+  .callout__title { font-size: 14px; font-weight: 400; letter-spacing: 0; line-height: 1.5; text-transform: uppercase; }
+
+  .lift__name--sm { font-size: 12px; }
+  .progress__name { font-size: 10px; white-space: nowrap; }
+  .weight { font-size: 18px; font-weight: 400; letter-spacing: 0; color: var(--go); }
+  .weight--sm { font-size: 15px; }
+  .weight--btn { border-bottom: 3px solid var(--go); }
+  .stripe { flex-basis: 8px; border-radius: 0; }
+
+  .set {
+    border: 3px solid var(--dash);
+    background: var(--inset);
+    font-family: var(--display);
+    font-size: 14px;
+    box-shadow: 3px 3px 0 #0b0420;
+
+    &.is-full { background: var(--fill); color: var(--on-fill); border-color: var(--fill); box-shadow: 3px 3px 0 var(--go); }
+    &.is-miss { background: var(--inset); border: 3px solid var(--miss); }
+    &:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #0b0420; }
+  }
+
+  .day,
+  .tab,
+  .seg,
+  .btn,
+  .pm {
+    border: 3px solid var(--dash);
+    font-family: var(--display);
+    font-size: 10px;
+    font-weight: 400;
+    box-shadow: 3px 3px 0 #0b0420;
+
+    &.is-on { box-shadow: 3px 3px 0 var(--go); }
+    &:active { transform: translate(2px, 2px); box-shadow: none; }
+  }
+
+  .btn--finish { font-size: 14px; line-height: 1.5; box-shadow: 4px 4px 0 var(--go); }
+  .rest__big { font-size: 18px; }
+  .rest__small { font-size: 8px; }
+  .tabs { border-top: 4px dashed var(--go); }
+  .callout { border: 3px solid var(--go); background: var(--inset); color: var(--ink); box-shadow: 4px 4px 0 #0b0420; }
+  .btn--paper { background: var(--fill); color: var(--on-fill); border-color: var(--fill); }
+  .btn--outline-paper { color: var(--ink); border-color: var(--ink); }
+  .eyebrow--paper { color: var(--go); }
+  .group { border-bottom: 3px dashed var(--rule); }
+  .dock.is-live { border-top: 4px dashed var(--go); }
+}
+
+// ======================================================================
+// SOFT: bubbly pastel, pillowy raised cards and pressed-in set buttons
+// ======================================================================
+:root[data-theme="soft"] {
+  --paper: #eef0fb;
+  --ink: #3b3355;
+  --muted: #8a84a3;
+  --rule: #dfe1f2;
+  --dash: #c9c6e0;
+  --inset: #f5f3ff;
+  --miss: #ff6b8a;
+  --miss-text: #e0486b;
+  --go: #7c6cf2;
+  --white: #fff;
+  --acc: #c9c6e0;
+  --kb: #8a84a3;
+  --fill: #7c6cf2;
+  --on-fill: #fff;
+  --display: "Fredoka", system-ui, sans-serif;
+  --mono: "Fredoka", system-ui, sans-serif;
+  --radius: 22px;
+  --raise: 6px 6px 14px #d2d5ec, -6px -6px 14px #fff;
+  --press: inset 3px 3px 7px #d2d5ec, inset -3px -3px 7px #fff;
+
+  body { font-size: 15px; }
+
+  .title {
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    background: linear-gradient(90deg, #7c6cf2, #ff6b8a);
+    background-clip: text;
+    color: transparent;
+  }
+
+  .head { border-bottom: 0; }
+  .title__icon { stroke: var(--go); }
+  .eyebrow, .label { letter-spacing: 0.04em; font-weight: 600; }
+
+  .lift,
+  .session,
+  .block,
+  .progress {
+    margin: 14px 0;
+    padding: 16px;
+    border: 0;
+    border-radius: 24px;
+    box-shadow: var(--raise);
+  }
+
+  .stripe { flex-basis: 6px; border-radius: 6px; }
+  .lift__name, .group__title { font-weight: 600; letter-spacing: 0; }
+  .weight { font-weight: 700; letter-spacing: 0; }
+  .weight--btn { border-bottom: 0; color: var(--go); }
+
+  .set {
+    border: 0;
+    border-radius: 50%;
+    background: var(--paper);
+    box-shadow: var(--press);
+    font-weight: 600;
+
+    &.is-full { background: linear-gradient(135deg, #a597ff, #7c6cf2); color: #fff; border: 0; box-shadow: var(--raise); }
+    &.is-miss { background: var(--paper); border: 0; box-shadow: var(--press), inset 0 0 0 3px var(--miss); }
+  }
+
+  .days,
+  .tabs { gap: 6px; padding: 6px; border-radius: 22px; box-shadow: var(--press); }
+  .tabs { margin: 0 12px calc(12px + env(safe-area-inset-bottom)); border-top: 0; }
+
+  .day,
+  .tab,
+  .seg,
+  .btn,
+  .pm { border: 0; border-radius: 18px; font-weight: 600; box-shadow: var(--raise); }
+
+  .day,
+  .tab { box-shadow: none; }
+
+  .day.is-on,
+  .tab.is-on,
+  .seg.is-on { background: var(--fill); color: var(--on-fill); box-shadow: var(--raise); }
+
+  .pm { border-radius: 50%; }
+  .btn--finish { background: linear-gradient(135deg, #a597ff, #7c6cf2); color: #fff; font-weight: 700; }
+  .btn--finish:disabled { background: var(--paper); color: var(--muted); box-shadow: var(--press); }
+  .btn--finish.is-confirm { background: linear-gradient(135deg, #ff8fa8, #e0486b); }
+  .callout { background: linear-gradient(135deg, #a597ff, #7c6cf2); color: #fff; border-radius: 24px; }
+  .btn--paper { background: #fff; color: var(--go); }
+  .btn--outline-paper { background: transparent; color: #fff; box-shadow: inset 0 0 0 2px #fff; }
+  .eyebrow--paper { color: #fff; }
+  .warm { background: var(--paper); box-shadow: var(--press); border-radius: 18px; }
+  .dock.is-live { background: rgb(238 240 251 / 92%); border-top: 0; backdrop-filter: blur(8px); }
+  .dock .rest { border: 0; background-color: var(--paper); box-shadow: var(--raise); color: var(--go); }
+  .link { text-decoration: none; color: var(--go); }
+  .link--quiet { color: var(--muted); }
+  .seg--day:not(.is-on) { border: 0; }
+}
+
+// ======================================================================
+// FONT OVERRIDES (Setup → Font). Last, so they win over any theme.
+// ======================================================================
+:root[data-font="grotesk"] { --display: "Bricolage Grotesque", sans-serif; --mono: "Space Mono", monospace; }
+:root[data-font="sans"] { --display: "Inter", system-ui, sans-serif; --mono: "Inter", system-ui, sans-serif; }
+:root[data-font="mono"] { --display: "Space Mono", monospace; --mono: "Space Mono", monospace; }
+:root[data-font="rounded"] { --display: "Fredoka", sans-serif; --mono: "Fredoka", sans-serif; }
+:root[data-font="hand"] { --display: "Patrick Hand", cursive; --mono: "Patrick Hand", cursive; }
+:root[data-font="poster"] { --display: "Bebas Neue", sans-serif; --mono: "Inter", system-ui, sans-serif; }
+:root[data-font="pixel"] { --display: "Press Start 2P", monospace; --mono: "Space Mono", monospace; }
 
 @keyframes blink {
   50% { opacity: 0; }

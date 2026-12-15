@@ -43,12 +43,14 @@ function applyTheme(name) {
   const bg = getComputedStyle(document.documentElement).getPropertyValue('--paper').trim();
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta && bg) meta.setAttribute('content', bg);
-  native.setBars(bg, name === 'iron' || name === 'terminal');
+  native.setBars(bg, ['iron', 'terminal', 'arcade'].includes(name));
 }
 
 function draw() {
   const s = tracker.state;
   applyTheme(s.theme);
+  if (s.font === 'auto') document.documentElement.removeAttribute('data-font');
+  else document.documentElement.dataset.font = s.font;
   const main = document.getElementById('main');
   const scroll = main && s.tab === lastTab ? main.scrollTop : 0;
   const out = render(tracker, Date.now());

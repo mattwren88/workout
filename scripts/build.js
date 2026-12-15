@@ -24,7 +24,12 @@ const fonts = [
   'inter/files/inter-latin-400-normal.woff2',
   'inter/files/inter-latin-600-normal.woff2',
   'inter/files/inter-latin-800-normal.woff2',
-  'bebas-neue/files/bebas-neue-latin-400-normal.woff2'
+  'bebas-neue/files/bebas-neue-latin-400-normal.woff2',
+  'patrick-hand/files/patrick-hand-latin-400-normal.woff2',
+  'press-start-2p/files/press-start-2p-latin-400-normal.woff2',
+  'fredoka/files/fredoka-latin-400-normal.woff2',
+  'fredoka/files/fredoka-latin-600-normal.woff2',
+  'fredoka/files/fredoka-latin-700-normal.woff2'
 ];
 for (const f of fonts) await copyFile(`node_modules/@fontsource/${f}`, `${out}/fonts/${f.split('/').pop()}`);
 

@@ -1,7 +1,7 @@
 // Turns Tracker state into HTML. Buttons carry data-act="<n>" pointing at a handler
 // collected during render; main.js dispatches clicks to them.
 import {
-  LIFTS, LADDER, ACC_LIB, PLATE_SIZES, THEMES, KB_ROUTINE, EXTRA_REST, CYCLE, schemeLabel, barChoices,
+  LIFTS, LADDER, ACC_LIB, PLATE_SIZES, THEMES, FONTS, KB_ROUTINE, EXTRA_REST, CYCLE, schemeLabel, barChoices,
   fmt, round2, clock, liftEntry, entryWeight, entryUnit
 } from './model.js';
 import { PROGRAMS, DAY_TITLES, isLinear, daysFor, GUIDE, QUIZ, recommend } from './programs.js';
@@ -164,23 +164,44 @@ export function render(t, now) {
     if (s.fails[id] > 0) last += ' · miss ' + s.fails[id] + '/3';
     const nextScheme = LADDER[sk];
     const offer = !!s.offers[id] && !!nextScheme && s.program === 'sl';
+    // Warm-ups: optional sets you can tap, ramping to the work weight.
+    const warm = !ramp ? t.warmSets(id, w) : [];
+    const warmLog = s.sets['w:' + id] || [];
+    const warmCount = warm.length;
+    const warmDone = warm.filter((_, i) => warmLog[i]).length;
+    const plateLine = (x) => (x <= s.bar ? 'empty bar' : t.plates(x) + ' per side');
+    const warmPanel = () => {
+      const adjust = `<div class="warm__adjust"><span class="note">Adjust ${linear ? 'working' : (s.program === 'madcow' ? 'top-set' : 'base')} weight</span><div class="pms">${pm(lift.name, () => t.adjust(id, -1), () => t.adjust(id, 1))}</div></div>`;
+      if (ramp) {
+        // Ramp programs: the work sets already climb, so list their plates.
+        return `<div class="warm"><div class="warm__label">PLATES PER SIDE</div>${item.sets.map((x, i) => `<div class="warm__line"><span>Set ${i + 1} · ${fmt(x.w)}</span><span>${t.plates(x.w)}</span></div>`).join('')}${adjust}</div>`;
+      }
+      const next = warm.findIndex((_, i) => !warmLog[i]);
+      const nextW = next < 0 ? w : warm[next].w;
+      return `<div class="warm">
+        <div class="warm__label">WARM-UP <span>${warmCount ? warmDone + '/' + warmCount + ' · optional' : 'none needed at this weight'}</span></div>
+        ${warmCount ? `<div class="sets">${warm.map((x, i) => {
+          const did = !!warmLog[i];
+          return `<div class="set-col"><button class="set set--warm${did ? ' is-full' : ''}" aria-label="Warm-up ${i + 1}: ${x.reps} reps at ${fmt(x.w)} ${s.unit}${did ? ', done' : ''}" ${on(() => t.tapWarm(id, i, warmCount))}>×${x.reps}</button><div class="set-w">${fmt(x.w)}</div></div>`;
+        }).join('')}</div>` : ''}
+        <div class="warm__next"><b>${next < 0 ? 'Work sets' : 'Next'}: ${fmt(nextW)} ${s.unit}</b> · ${plateLine(nextW)}</div>
+        ${adjust}</div>`;
+    };
     return `<section class="lift">
       <div class="stripe" style="background:${lift.color}"></div>
       <div class="lift__body">
         <div class="lift__head">
           <div><h2 class="lift__name">${lift.name}</h2>
-          <div class="note">${esc(item.label)}${s.deloads[id] > 0 && s.program === 'sl' ? ' · deloads ' + s.deloads[id] : ''}</div></div>
+          <div class="lift__meta"><span class="note">${esc(item.label)}${s.deloads[id] > 0 && s.program === 'sl' ? ' · deloads ' + s.deloads[id] : ''}</span>
+          <button class="link link--sm warm__toggle" aria-expanded="${open}" ${on(toggle)}>${open ? 'hide ▴' : (warmCount ? `warm-up ${warmDone}/${warmCount} ▾` : 'plates ▾')}</button></div></div>
           <button class="weight weight--btn" aria-expanded="${open}" aria-label="${fmt(w)} ${s.unit}. Tap for warm-up, plates and to adjust." ${on(toggle)}>${fmt(w)}<span class="weight__unit"> ${s.unit}</span></button>
         </div>
         ${offer ? `<div class="offer"><div>This lift has stalled through two deloads. Fewer sets usually gets it moving again.</div>
           <div class="grid2"><button class="btn btn--ink" ${on(() => t.acceptOffer(id))}>SWITCH TO ${schemeLabel(nextScheme)}</button>
           <button class="btn btn--ghost" ${on(() => t.declineOffer(id))}>NOT NOW</button></div></div>` : ''}
+        ${open ? warmPanel() : ''}
         ${ramp ? rampButtons(id, item.sets, s.restGood) : setButtons(id, item.sets.length, item.sets[0].reps, s.restGood)}
-        <div class="lift__foot"><div>${esc(last)}</div>${`<button class="link link--sm" aria-expanded="${open}" ${on(toggle)}>${open ? 'hide ▴' : (w <= s.bar || ramp ? 'plates ▾' : 'warm-up ▾')}</button>`}</div>
-        ${open ? `<div class="warm"><div class="warm__row warm__row--head"><div>SETS</div><div>${s.unit.toUpperCase()}</div><div>PLATES / SIDE</div></div>
-          ${(linear || !ramp ? t.warmups(id, w, item.sets.length + '×' + item.sets[0].reps) : item.sets.map((x) => ({ reps: '1×' + x.reps, weightText: fmt(x.w), plates: t.plates(x.w), work: x.w === w })))
-            .map((r) => `<div class="warm__row${r.work ? ' is-work' : ''}"><div>${r.reps}</div><div>${r.weightText}</div><div>${r.plates}</div></div>`).join('')}
-          <div class="warm__adjust"><span class="note">Adjust ${linear ? 'working' : (s.program === 'madcow' ? 'top-set' : 'base')} weight</span><div class="pms">${pm(lift.name, () => t.adjust(id, -1), () => t.adjust(id, 1))}</div></div></div>` : ''}
+        <div class="lift__foot"><div>${esc(last)}</div></div>
       </div></section>`;
   };
 
@@ -235,7 +256,7 @@ export function render(t, now) {
   // ---------- HISTORY ----------
   const historyView = () => {
     const n = s.history.length;
-    let html = `<header class="head head--plain"><div class="eyebrow">${n}${n === 1 ? ' SESSION' : ' SESSIONS'}</div><h1 class="title">History</h1></header>`;
+    let html = `<header class="head head--plain"><div class="eyebrow">${n}${n === 1 ? ' SESSION' : ' SESSIONS'}</div><h1 class="title">${icon('history')}History</h1></header>`;
     if (!n) return html + '<p class="note note--pad">No sessions logged yet. Finish one and it lands here with the weight for next time.</p>';
     const rows = progressRows(s);
     if (rows.length) {
@@ -260,7 +281,7 @@ export function render(t, now) {
         const c = m ? m.color : kindColor(l);
         return `<div class="entry"><div class="stripe stripe--thin" style="background:${c}"></div>
           <div class="grow"><div class="row"><b>${esc(l.name)}</b><b class="nowrap">${esc(l.weightText)}</b></div>
-          <div class="row note"><div>${esc(l.reps)}</div><div class="right">${esc(l.outcome || '')}</div></div></div></div>`;
+          <div class="row note"><div>${esc(l.reps)}${l.warm ? ' · warm-up ' + esc(l.warm) : ''}</div><div class="right">${esc(l.outcome || '')}</div></div></div></div>`;
       }).join('');
       return `<section class="session">
         <div class="row row--base"><h2 class="lift__name">${esc(title)}</h2><div class="eyebrow">${esc(dateText(h.date))}${h.mins ? ' · ' + h.mins + ' min' : ''}</div></div>
@@ -291,7 +312,7 @@ export function render(t, now) {
         <button class="link link--sm link--muted" aria-label="${base.name} sets, now ${d.sets}. Tap to change." ${on(() => t.cycleSR(base.key, 'sets'))}>${d.sets} sets</button>
         <button class="link link--sm link--muted" aria-label="${base.name} reps, now ${d.reps}. Tap to change." ${on(() => t.cycleSR(base.key, 'reps'))}>× ${d.reps}</button>${base.note ? `<span class="note">${base.note}</span>` : ''}</div>`;
     };
-    let html = '<header class="head head--plain"><h1 class="title">Setup</h1></header>';
+    let html = `<header class="head head--plain"><h1 class="title">${icon('setup')}Setup</h1></header>`;
     let gh;
     gh = '';
     gh += section('PROGRAM', `<div class="grid2">${seg(Object.keys(PROGRAMS).map((k) => [k, PROGRAMS[k].name]), s.program, (p) => t.setProgram(p))}</div>`,
@@ -339,8 +360,13 @@ export function render(t, now) {
       const sel = s.theme === th.id;
       return `<button class="theme${sel ? ' is-on' : ''}" aria-pressed="${sel}" ${on(() => t.save({ theme: th.id }))}>
         <span class="theme__sw" style="background:${th.swatch[0]};border-color:${th.swatch[1]}"><i style="background:${th.swatch[1]}"></i><i style="background:${th.swatch[2]}"></i></span><span class="theme__txt">${th.name}<small>${th.blurb}</small></span></button>`;
-    }).join('')}</div>`, 'Iron and Terminal are dark, good for dim gyms.');
-    html += group('gear', 'GYM & DISPLAY', (s.unit === 'kg' ? 'kilograms' : 'pounds') + ' · ' + fmt(s.bar) + ' ' + s.unit + ' bar · ' + clock(s.restGood) + ' rest · ' + s.theme, gh);
+    }).join('')}</div>`, 'Iron, Terminal and Arcade are dark, good for dim gyms.');
+    gh += section('FONT', `<div class="fonts">${FONTS.map((f) => {
+      const sel = s.font === f.id;
+      return `<button class="font${sel ? ' is-on' : ''}" aria-pressed="${sel}" ${on(() => t.save({ font: f.id }))}>
+        <span class="font__sample"${f.family ? ` style="font-family:${esc(f.family)}"` : ''}>Aa 185</span><span class="font__name">${f.name}</span></button>`;
+    }).join('')}</div>`, 'Swaps the type in any theme. Theme’s own keeps each theme’s pairing.');
+    html += group('gear', 'GYM & DISPLAY', (s.unit === 'kg' ? 'kilograms' : 'pounds') + ' · ' + fmt(s.bar) + ' ' + s.unit + ' bar · ' + clock(s.restGood) + ' rest · ' + s.theme + (s.font !== 'auto' ? ' · ' + s.font : ''), gh);
     gh = '';
     gh += section('GOOGLE HEALTH', t.health
       ? `<div class="grid2">
@@ -371,7 +397,7 @@ export function render(t, now) {
     const rec = recommend(quiz, stalls);
     let html = `<header class="head head--plain">
       <button class="link link--sm" ${on(() => t.setState({ tab: 'settings' }))}>← SETUP</button>
-      <h1 class="title">Which program?</h1></header>`;
+      <h1 class="title">${icon('program')}Which program?</h1></header>`;
     const quizHtml = QUIZ.map((item) => `<section class="block"><h2 class="label">${item.q.toUpperCase()}</h2>
       <div class="stack">${item.options.map(([val, label]) => {
         const sel = quiz[item.key] === val;
@@ -415,7 +441,7 @@ export function render(t, now) {
     const plateEl = (p) => `<div class="plate ${bumper(p, s.unit)}" style="height:${Math.round(40 + 90 * Math.sqrt(p / maxP))}px">${fmt(p)}</div>`;
     let html = `<header class="head head--plain">
       <button class="link link--sm" ${on(() => t.setState({ tab: 'settings' }))}>← SETUP</button>
-      <h1 class="title">Plates</h1></header>`;
+      <h1 class="title">${icon('plates')}Plates</h1></header>`;
     html += `<section class="block"><h2 class="label">CALCULATOR</h2>
       <div class="calc">
         <button class="pm" aria-label="Down 10 ${s.unit}" ${on(() => setW(target - (s.unit === 'kg' ? 5 : 10)))}>&minus;${s.unit === 'kg' ? 5 : 10}</button>
@@ -461,6 +487,17 @@ function shortDay(d) { return { M: 'MON', W: 'WED', F: 'FRI', V: 'VOL', R: 'REC'
 function bumper(p, unit) {
   const order = unit === 'kg' ? [25, 20, 15, 10, 5] : [55, 45, 35, 25, 10];
   return ['plate--red', 'plate--blue', 'plate--yellow', 'plate--green', 'plate--white'][order.indexOf(p)] || 'plate--change';
+}
+
+// Line icons for page titles. Stroke follows the theme's text colour.
+const ICONS = {
+  setup: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+  history: '<path d="M3 20h18"/><path d="M4 16l5-5 4 3 7-8"/><circle cx="20" cy="6" r="1.4"/>',
+  program: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
+  plates: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4"/>'
+};
+function icon(name) {
+  return `<svg class="title__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[name]}</svg>`;
 }
 
 function doneThisWeek(s, now) {

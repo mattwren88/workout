@@ -281,3 +281,28 @@ test('set progress counts logged and untapped sets', () => {
   t.toggleDayC('cycle');
   assert.equal(t.setProgress().total, 2 + 3 + 10 + 5 + 1);
 });
+
+test('warm-up sets are optional taps and land in history', () => {
+  const t = make();
+  t.save({ weights: { ...t.state.weights, squat: 225 } });
+  const warm = t.warmSets('squat', 225);
+  assert.deepEqual(warm.map((x) => [x.reps, x.w]), [[5, 45], [5, 45], [5, 90], [3, 135], [2, 180]]);
+  t.tapWarm('squat', 0, warm.length);
+  t.tapWarm('squat', 1, warm.length);
+  t.tapWarm('squat', 1, warm.length); // second tap clears
+  assert.deepEqual(t.setProgress().done, 0); // warm-ups don't count as work sets
+  logAll(t, 'squat');
+  t.finish();
+  assert.equal(t.state.history[0].lifts[0].warm, '1/5');
+});
+
+test('font choice persists and falls back to the theme default', () => {
+  const t = make();
+  t.save({ font: 'hand' });
+  const b = make();
+  b.restore(t.backupText());
+  assert.equal(b.state.font, 'hand');
+  const old = JSON.parse(t.backupText()); old.font = 'comic';
+  b.restore(JSON.stringify(old));
+  assert.equal(b.state.font, 'auto');
+});
