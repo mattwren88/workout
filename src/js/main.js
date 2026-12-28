@@ -24,14 +24,34 @@ tracker.ui = {
   }
 };
 
-let restKey = null;
+let sent = null, ack = 0, synced = false;
 function syncNative(s) {
-  const key = s.restFrom ? s.restFrom + '|' + s.restTarget : '';
-  if (key !== restKey) {
-    restKey = key;
-    native.scheduleRest(s.restFrom ? s.restFrom + s.restTarget * 1000 : null, s.restTarget > 180);
-  }
   native.keepAwake(!!s.sessionStart && s.tab === 'workout');
+  if (!synced) return; // hold until sets logged while the app was closed are in
+  const steps = tracker.workoutSteps();
+  const payload = steps
+    ? { active: true, ack, session: s.sessionStart, steps, restFrom: s.restFrom || 0, restTarget: s.restTarget, restKey: s.restLift || '' }
+    : { active: false, ack };
+  const key = JSON.stringify(payload);
+  if (key === sent) return;
+  sent = key;
+  native.syncWorkout(payload);
+}
+
+// Bring in sets marked done from the notification.
+async function pullWorkout() {
+  const r = await native.pullWorkout();
+  if (r) {
+    const entries = r.pending.filter((e) => e.id > ack);
+    if (entries.length) ack = entries[entries.length - 1].id;
+    tracker.applyDone(entries);
+    if (!synced) tracker.resumeRest(r);
+    // The phone already buzzed for a rest that ended while we were away.
+    const s = tracker.state;
+    if (entries.length && s.restFrom && restInfo(s, Date.now()).up) buzzedFor = s.restFrom;
+  }
+  synced = true;
+  syncNative(tracker.state);
 }
 
 let theme = null;
@@ -109,7 +129,7 @@ setInterval(() => {
 
 // Coming back from the background: refresh dates, timers and the welcome-back check.
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) { draw(); tracker.syncHealth(); }
+  if (!document.hidden) { pullWorkout(); draw(); tracker.syncHealth(); }
 });
 
 native.init({
@@ -118,8 +138,11 @@ native.init({
     if (s.tab === 'programs' || s.tab === 'plates') tracker.setState({ tab: 'settings' });
     else if (s.tab !== 'workout') tracker.setState({ tab: 'workout' });
     else native.minimize();
-  }
+  },
+  onDone: pullWorkout,
+  onOpen() { tracker.setState({ tab: 'workout' }); }
 });
 
 draw();
+pullWorkout();
 tracker.syncHealth(); // retry anything a previous run couldn't write

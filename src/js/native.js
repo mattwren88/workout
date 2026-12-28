@@ -3,7 +3,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { Haptics } from '@capacitor/haptics';
-import { LocalNotifications } from '@capacitor/local-notifications';
 import { Share } from '@capacitor/share';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { KeepAwake } from '@capacitor-community/keep-awake';
@@ -21,43 +20,33 @@ export const health = isNative ? {
   async remove(ids) { await HealthSync.deleteSessions({ ids }); }
 } : null;
 
-const REST_ID = 1;
-const CHANNEL = 'rest';
+// Our own plugin: WorkoutNotificationPlugin.kt. It owns the workout notification,
+// its Done button and the rest alert, so all three work while this page is asleep.
+const Workout = registerPlugin('WorkoutNotification');
 
-export async function init({ onBack }) {
+export function init({ onBack, onDone, onOpen }) {
   if (!isNative) return;
   App.addListener('backButton', () => onBack());
-  try {
-    await LocalNotifications.createChannel({
-      id: CHANNEL, name: 'Rest timer', description: 'Buzzes when rest is up',
-      importance: 4, vibration: true, visibility: 1
-    });
-  } catch { /* channel already exists */ }
+  Workout.addListener('done', () => onDone());
+  Workout.addListener('open', () => onOpen());
+}
+
+// Sets logged from the notification that sync() hasn't acknowledged yet, plus its rest timer.
+export async function pullWorkout() {
+  if (!isNative) return null;
+  try { return await Workout.pull(); } catch { return null; }
 }
 
 let permAsked = false;
-async function canNotify() {
-  let p = await LocalNotifications.checkPermissions();
-  if (p.display !== 'granted' && !permAsked) {
-    permAsked = true;
-    p = await LocalNotifications.requestPermissions();
-  }
-  return p.display === 'granted';
-}
-
-// Native: a scheduled notification fires even with the screen off.
-export async function scheduleRest(at, missed) {
+export async function syncWorkout(payload) {
   if (!isNative) return;
   try {
-    await LocalNotifications.cancel({ notifications: [{ id: REST_ID }] });
-    if (!at || at <= Date.now() || !(await canNotify())) return;
-    await LocalNotifications.schedule({
-      notifications: [{
-        id: REST_ID, channelId: CHANNEL, title: 'Rest is up',
-        body: missed ? 'Five minutes done. Go again.' : 'Next set when you are ready.',
-        schedule: { at: new Date(at), allowWhileIdle: true }
-      }]
-    });
+    await Workout.sync(payload);
+    if (!payload.active || permAsked) return;
+    permAsked = true;
+    if ((await Workout.checkPermissions()).display === 'granted') return;
+    await Workout.requestPermissions();
+    await Workout.refresh(); // show what was held back while the question was open
   } catch { /* notifications unavailable */ }
 }
 
