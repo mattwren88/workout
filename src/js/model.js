@@ -353,6 +353,73 @@ export class Tracker {
     return out;
   }
 
+  // Ramp programs climb through their work sets, so only flat lifts get warm-ups.
+  isRamp(item) { return item.sets.some((x) => x.w !== item.sets[0].w || x.reps !== item.sets[0].reps); }
+  warmFor(item) { return this.isRamp(item) ? [] : this.warmSets(item.id, item.top); }
+
+  /**
+   * What's left today, in the order the workout notification walks through it:
+   * a lift already started comes first, then warm-ups → work sets per lift, then
+   * accessories. Null when no session is under way.
+   * Each step: { key, i, reps, rest (seconds, 0 = leave the timer alone), title, text }.
+   */
+  workoutSteps() {
+    const s = this.state;
+    if (!s.sessionStart) return null;
+    const load = (w) => fmt(w) + ' ' + s.unit;
+    const group = (key, name, work, warm, rest) => {
+      const log = s.sets[key] || [], warmLog = s.sets['w:' + key] || [];
+      const steps = [];
+      const started = work.some((_, i) => log[i] != null);
+      // Going straight to the work sets means the warm-ups were skipped.
+      if (!started) {
+        warm.forEach((x, i) => {
+          if (!warmLog[i]) steps.push({ key: 'w:' + key, i, reps: x.reps, rest: 0, title: `${name} · Warm-up ${i + 1} of ${warm.length}`, text: `${x.reps} reps @ ${load(x.w)}` });
+        });
+      }
+      work.forEach((x, i) => {
+        if (log[i] == null) steps.push({ key, i, reps: x.reps, rest, title: `${name} · Set ${i + 1} of ${work.length}`, text: x.reps + (x.reps === 1 ? ' rep' : ' reps') + (x.w == null ? ' · bodyweight' : ' @ ' + load(x.w)) + (x.note ? ' · ' + x.note : '') });
+      });
+      return { key, steps, started: started || warm.some((_, i) => warmLog[i]) };
+    };
+    const extra = (d) => group('x:' + d.key, d.name,
+      Array.from({ length: d.sets }, () => ({ reps: d.reps, w: d.kind === 'bw' ? null : this.extraW(d), note: d.note })), [], EXTRA_REST);
+    const groups = s.mode === 'c'
+      ? this.dayCExtras().map(extra)
+      : this.plan().map((it) => group(it.id, LIFTS[it.id].name, it.sets, this.warmFor(it), s.restGood)).concat(this.activeAccs().map(extra));
+    // An undone first tap leaves the clock running with nothing logged.
+    if (!groups.some((g) => g.started) && !(s.mode === 'c' && s.dayC.cycle && s.cycleDone)) return null;
+    const rank = (g) => (g.key === s.restLift ? 0 : (g.started ? 1 : 2));
+    return groups.slice().sort((a, b) => rank(a) - rank(b)).flatMap((g) => g.steps);
+  }
+
+  /**
+   * Sets marked done from the notification: [{ session, key, i, reps, rest, at }].
+   * Only fills empty sets, so replaying one never lowers a rep count.
+   */
+  applyDone(entries) {
+    const s = this.state, sets = { ...s.sets }, patch = {};
+    let changed = false;
+    for (const e of entries) {
+      if (!s.sessionStart || e.session !== s.sessionStart) continue;
+      const arr = (sets[e.key] || []).slice();
+      while (arr.length <= e.i) arr.push(null);
+      if (arr[e.i] != null) continue;
+      arr[e.i] = e.key.startsWith('w:') ? true : e.reps;
+      sets[e.key] = arr;
+      changed = true;
+      if (e.rest && e.at >= (patch.restFrom || s.restFrom || 0)) Object.assign(patch, { restFrom: e.at, restTarget: e.rest, restLift: e.key });
+    }
+    if (changed) this.save({ ...patch, sets, confirmFinish: false });
+  }
+
+  // The rest timer isn't persisted; after a restart, pick up one still running.
+  resumeRest({ session, restFrom, restTarget, restKey }) {
+    const s = this.state;
+    if (s.restFrom || !s.sessionStart || session !== s.sessionStart || !restFrom) return;
+    if (this.now() < restFrom + restTarget * 1000) this.setState({ restFrom, restTarget, restLift: restKey || null });
+  }
+
   // Warm-ups are optional: a tap marks one done, a second tap clears it.
   tapWarm(id, i, n) {
     const s = this.state;

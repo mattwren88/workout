@@ -168,13 +168,13 @@ export function render(t, now) {
     const sk = item.scheme || '5x5';
     const open = s.openWarm === id;
     const toggle = () => t.setState({ openWarm: open ? null : id });
-    const ramp = item.sets.some((x) => x.w !== item.sets[0].w || x.reps !== item.sets[0].reps);
+    const ramp = t.isRamp(item);
     let last = lastText(t.lastFor(id, lift.name), item.sets[item.sets.length - 1].reps);
     if (s.fails[id] > 0) last += ' · miss ' + s.fails[id] + '/3';
     const nextScheme = LADDER[sk];
     const offer = !!s.offers[id] && !!nextScheme && s.program === 'sl';
     // Warm-ups: optional sets you can tap, ramping to the work weight.
-    const warm = !ramp ? t.warmSets(id, w) : [];
+    const warm = t.warmFor(item);
     const warmLog = s.sets['w:' + id] || [];
     const warmCount = warm.length;
     const warmDone = warm.filter((_, i) => warmLog[i]).length;

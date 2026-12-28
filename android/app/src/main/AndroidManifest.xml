@@ -21,6 +21,9 @@
             </intent-filter>
         </activity>
 
+        <!-- Workout notification: Done button and rest-timer alarm -->
+        <receiver android:name=".WorkoutReceiver" android:exported="false" />
+
         <!-- Health Connect privacy screen: Android 13 and earlier, then 14+ -->
         <activity
             android:name=".HealthRationaleActivity"
@@ -54,6 +57,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Rest-timer alerts must fire on time; auto-granted on Android 13+ (sideloaded, not a Play app) -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
 

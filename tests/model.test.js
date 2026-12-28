@@ -319,3 +319,77 @@ test('typed weights clamp to the bar and first-run nudge clears', () => {
   u.save({ onboarded: true });
   assert.equal(u.isFirstRun(), false);
 });
+
+const titles = (t) => t.workoutSteps().map((x) => x.title);
+const doneFrom = (t, x) => ({ session: t.state.sessionStart, key: x.key, i: x.i, reps: x.reps, rest: x.rest, at: t.now() });
+
+test('notification steps: warm-ups, work sets, accessories, in order', () => {
+  const t = make();
+  t.save({ weights: { ...t.state.weights, squat: 225, bench: 135 }, accs: { pullup: 'A', goblet: 'B' } });
+  assert.equal(t.workoutSteps(), null); // no session yet
+  t.tapWarm('squat', 0, 5);
+  const steps = t.workoutSteps();
+  assert.equal(steps[0].title, 'Squat · Warm-up 2 of 5');
+  assert.equal(steps[0].text, '5 reps @ 45 lb');
+  assert.equal(steps[0].rest, 0);
+  const work = steps.find((x) => x.key === 'squat');
+  assert.deepEqual([work.title, work.text, work.rest], ['Squat · Set 1 of 5', '5 reps @ 225 lb', 180]);
+  assert.ok(steps.findIndex((x) => x.key === 'w:bench') > steps.findIndex((x) => x.key === 'squat'));
+  assert.deepEqual([steps.at(-1).title, steps.at(-1).text, steps.at(-1).rest], ['Pull-ups · Set 3 of 3', '8 reps · bodyweight', 90]);
+  assert.ok(!steps.some((x) => x.key === 'x:goblet'));
+});
+
+test('notification steps: skipped warm-ups drop out and the lift under way comes first', () => {
+  const t = make();
+  t.save({ weights: { ...t.state.weights, squat: 225, bench: 135 } });
+  t.tapSet('bench', 0, 5, 5, 180);
+  assert.equal(titles(t)[0], 'Bench Press · Set 2 of 5');
+  assert.ok(!t.workoutSteps().some((x) => x.key === 'w:bench'));
+  t.state.restLift = null; // as after a restart
+  assert.equal(titles(t)[0], 'Bench Press · Set 2 of 5');
+  for (let i = 0; i < 6; i++) t.tapSet('bench', 0, 5, 5, 180); // undo the only set
+  assert.equal(t.state.sets.bench[0], null);
+  assert.equal(t.workoutSteps(), null);
+});
+
+test('notification steps: ramp programs and Day C', () => {
+  const t = make();
+  t.setProgram('madcow');
+  t.save({ weights: { ...t.state.weights, squat: 200 } });
+  t.tapSet('squat', 0, 5, 5, 180);
+  assert.equal(t.workoutSteps()[0].text, '5 reps @ 125 lb');
+  assert.ok(!t.workoutSteps().some((x) => x.key.startsWith('w:')));
+  const c = make();
+  c.setMode('c');
+  c.tapSet('x:kb_halo', 0, 2, 5, 90);
+  assert.equal(c.workoutSteps()[0].title, 'Halos · Set 2 of 2');
+});
+
+test('sets done from the notification match tapping them, and replaying is harmless', () => {
+  const t = make(), u = make();
+  for (const x of [t, u]) x.tapSet('squat', 0, 5, 5, 180);
+  t.advance(200000); u.advance(200000);
+  const e = doneFrom(t, t.workoutSteps()[0]);
+  t.applyDone([e]);
+  u.tapSet('squat', 1, 5, 5, 180);
+  assert.deepEqual(t.state.sets.squat.filter((v) => v != null), [5, 5]);
+  for (const k of ['restFrom', 'restTarget', 'restLift']) assert.equal(t.state[k], u.state[k]);
+  t.applyDone([e]);
+  assert.equal(t.state.sets.squat[1], 5);
+  t.applyDone([{ ...e, i: 2, session: 1 }]); // another session's leftover
+  assert.equal(t.state.sets.squat[2], null);
+});
+
+test('a running rest survives a restart; a finished one does not come back', () => {
+  const t = make();
+  t.tapSet('squat', 0, 5, 5, 180);
+  const rest = { session: t.state.sessionStart, restFrom: t.now(), restTarget: 180, restKey: 'squat' };
+  const again = make({ saved: persisted(t.state) });
+  again.advance(60000);
+  again.resumeRest(rest);
+  assert.equal(again.state.restFrom, rest.restFrom);
+  const late = make({ saved: persisted(t.state) });
+  late.advance(200000);
+  late.resumeRest(rest);
+  assert.equal(late.state.restFrom, null);
+});

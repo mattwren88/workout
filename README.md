@@ -28,7 +28,11 @@ npm run apk       # needs a local Android SDK
 ```
 
 `src/js/model.js` holds all the program logic (no DOM), `view.js` renders it, `native.js` wraps the
-Capacitor plugins (rest-timer notifications, haptics, keep-awake, share/backup) with browser fallbacks.
+Capacitor plugins (haptics, keep-awake, share/backup) with browser fallbacks.
+
+`WorkoutNotificationPlugin.kt` runs the workout notification: the app hands it the sets left today, and its
+Done button logs them natively, so it works with the app asleep or killed. The app picks those sets up when it wakes.
+`cd android && ./gradlew testReleaseUnitTest` covers it.
 
 ## Backup
 Setup → Backup saves a v3 JSON file through the Android share sheet (Drive, email, Files).
