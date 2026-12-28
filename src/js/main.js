@@ -1,6 +1,7 @@
 import { Tracker } from './model.js';
 import { render, restInfo, restInner, sessionText } from './view.js';
 import * as native from './native.js';
+import { Strava } from './strava.js';
 
 const root = document.getElementById('app');
 let acts = [];
@@ -9,6 +10,8 @@ let lastTab = null;
 const tracker = new Tracker({ storage: window.localStorage, onChange: draw });
 
 tracker.health = native.health;
+if (native.strava) tracker.strava = new Strava({ tracker, storage: window.localStorage, ...native.strava });
+const syncStrava = () => { if (tracker.strava) tracker.strava.sync(); };
 tracker.ui = {
   async shareBackup() {
     try {
@@ -129,7 +132,7 @@ setInterval(() => {
 
 // Coming back from the background: refresh dates, timers and the welcome-back check.
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) { pullWorkout(); draw(); tracker.syncHealth(); }
+  if (!document.hidden) { pullWorkout(); draw(); tracker.syncHealth(); syncStrava(); }
 });
 
 native.init({
@@ -140,9 +143,11 @@ native.init({
     else native.minimize();
   },
   onDone: pullWorkout,
+  onUrl(url) { if (tracker.strava) tracker.strava.handleUrl(url); },
   onOpen() { tracker.setState({ tab: 'workout' }); }
 });
 
 draw();
 pullWorkout();
 tracker.syncHealth(); // retry anything a previous run couldn't write
+syncStrava();

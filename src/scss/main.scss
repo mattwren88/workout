@@ -54,7 +54,8 @@ button {
 }
 
 button:focus-visible,
-textarea:focus-visible { outline: 3px solid #2d5bff; outline-offset: 2px; }
+textarea:focus-visible,
+.field:focus-visible { outline: 3px solid #2d5bff; outline-offset: 2px; }
 p { margin: 0; }
 
 #app {
@@ -455,7 +456,8 @@ p { margin: 0; }
   user-select: all;
 }
 
-textarea {
+textarea,
+.field {
   width: 100%;
   padding: 8px 10px;
   background: var(--white);
