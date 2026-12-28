@@ -150,6 +150,7 @@ export function render(t, now) {
     const finishTap = () => {
       if (!isC && prog.untapped && !s.confirmFinish) { t.setState({ confirmFinish: true }); return; }
       t.finish(); t.syncHealth();
+      if (t.strava) t.strava.sync();
     };
     if (s.history.length < 3) html += '<p class="note center note--pad">Tap a set when you hit every rep. Tap again to count down missed reps.</p>';
     // Once a set is logged, Finish and the rest timer dock to the bottom of the screen.
@@ -295,7 +296,7 @@ export function render(t, now) {
       return `<section class="session">
         <div class="row row--base"><h2 class="lift__name">${esc(title)}</h2><div class="eyebrow">${esc(dateText(h.date))}${h.mins ? ' · ' + h.mins + ' min' : ''}</div></div>
         ${lifts}
-        <div class="right"><button class="link link--sm link--quiet${confirming ? ' is-danger' : ''}" ${on(() => (confirming ? t.deleteSession(idx) : t.setState({ confirmDel: key })))}>${confirming ? 'TAP AGAIN TO DELETE' : 'delete'}</button></div>
+        <div class="right"><button class="link link--sm link--quiet${confirming ? ' is-danger' : ''}" ${on(() => (confirming ? t.deleteSession(idx) : t.setState({ confirmDel: key })))}>${confirming ? 'TAP AGAIN TO DELETE' : 'delete'}</button></div>${confirming && h.strava && (h.strava.work || h.strava.ride) ? '<div class="note">Already on Strava. Delete it there too.</div>' : ''}
       </section>`;
     }).join('');
     return html;
@@ -384,6 +385,8 @@ export function render(t, now) {
         ${s.healthMsg ? `<div role="status" class="msg${s.healthOk ? '' : ' is-danger'}">${esc(s.healthMsg)}</div>` : ''}`
       : '<p>Health Connect sync works in the Android app, not in this preview.</p>',
       'Each finished session is written to Health Connect as a strength workout, and Day C cycling as a ride. Connecting also sends your past sessions. Deleting a session here removes it there too.');
+    gh += section('STRAVA', t.strava ? stravaPanel() : '<p>Strava sync works in the Android app, not in this preview.</p>',
+      'Finished workouts post to Strava with every set, rep and weight. Warm-ups stay out. Deleting a session here does not remove it from Strava. Your Strava keys stay on this phone and are left out of backups.');
     gh += section('BACKUP', `<p class="note">Your log lives on this device. Uninstalling the app erases it, so save a backup somewhere safe now and then.</p>
       <div class="grid2"><button class="btn btn--ink" ${on(() => t.ui.shareBackup())}>SAVE BACKUP</button>
       <button class="btn btn--ghost" aria-expanded="${!!s.backupOpen}" ${on(() => t.setState({ backupOpen: !s.backupOpen, backupMsg: '' }))}>${s.backupOpen ? 'HIDE' : 'RESTORE'}</button></div>
@@ -395,8 +398,28 @@ export function render(t, now) {
         <div class="grid2"><button class="btn btn--ghost" ${on(() => t.ui.pickBackupFile())}>OPEN FILE</button>
         <button class="btn btn--ghost" ${on(() => t.restore(t.state.importText))}>RESTORE</button></div></div>` : ''}`);
     gh += `<div class="finish"><button class="btn btn--danger" ${on(() => (s.confirmReset ? t.reset() : t.setState({ confirmReset: true })))}>${s.confirmReset ? 'TAP AGAIN TO ERASE EVERYTHING' : 'RESET ALL DATA'}</button></div>`;
-    html += group('data', 'DATA & SYNC', (s.healthSync ? 'Google Health on' : 'Google Health off') + ' · backup', gh);
+    html += group('data', 'DATA & SYNC', (s.healthSync ? 'Google Health on' : 'Google Health off') + (t.strava && t.strava.connected ? ' · Strava on' : '') + ' · backup', gh);
     return html;
+  };
+
+  const stravaPanel = () => {
+    const v = t.strava, failed = v.failed();
+    const msg = s.stravaMsg ? `<div role="status" class="msg${s.stravaOk ? '' : ' is-danger'}">${esc(s.stravaMsg)}</div>` : '';
+    if (v.connected) {
+      return `<div class="label label--sm">DAY C RIDES</div>
+        <div class="grid2">${seg([[false, 'DON’T POST'], [true, 'POST']], v.rides, (x) => v.setRides(x))}</div>
+        <p class="note">Leave this off if you record your rides on Strava, or they show up twice.</p>
+        <div class="grid2"><button class="btn btn--ink" ${on(() => v.retry())}>${failed ? 'TRY AGAIN' : 'SYNC NOW'}</button>
+        <button class="btn btn--ghost" ${on(() => v.disconnect())}>DISCONNECT</button></div>${msg}`;
+    }
+    return `<p class="note">You need a Strava subscription and your own API app. Create one at Strava, set its Authorization Callback Domain to <b>localhost</b>, then copy its keys here.</p>
+      <button class="link" ${on(() => v.open('https://www.strava.com/settings/api'))}>Open Strava’s API page →</button>
+      <div class="stack">
+        <label class="label label--sm" for="strava-id">CLIENT ID</label>
+        <input id="strava-id" class="field" type="text" inputmode="numeric" autocomplete="off" data-input="stravaId" value="${esc(s.stravaId)}">
+        <label class="label label--sm" for="strava-secret">CLIENT SECRET</label>
+        <input id="strava-secret" class="field" type="password" autocomplete="off" data-input="stravaSecret" value="${esc(s.stravaSecret)}">
+        <button class="btn btn--ink" ${on(() => v.connect(t.state.stravaId, t.state.stravaSecret))}>CONNECT TO STRAVA</button></div>${msg}`;
   };
 
   // ---------- WHICH PROGRAM ----------

@@ -154,7 +154,7 @@ export function fresh() {
     sessionStart: null, returnSeen: null,
     // UI-only state below, never persisted
     tab: 'workout', openWarm: null, restFrom: null, restLift: null, restTarget: 180,
-    confirmReset: false, confirmDel: null, confirmDay: null, confirmFinish: false, healthMsg: '', healthOk: true, backupOpen: false, backupMsg: '', backupOk: true, importText: ''
+    confirmReset: false, confirmDel: null, confirmDay: null, confirmFinish: false, healthMsg: '', healthOk: true, stravaMsg: '', stravaOk: true, stravaId: '', stravaSecret: '', backupOpen: false, backupMsg: '', backupOk: true, importText: ''
   };
 }
 
@@ -668,6 +668,8 @@ export class Tracker {
         }
       }
       const entry = { id, name: LIFTS[id].name, w: item.top, unit: s.unit, ok, scheme: sk, weightText: fmt(item.top) + ' ' + s.unit, reps: reps.join(' '), outcome };
+      // Ramps: keep each set's own weight, since `w` is only the top set.
+      if (this.isRamp(item)) entry.ws = item.sets.map((x) => x.w);
       const warm = s.sets['w:' + id] || [];
       const warmTotal = isLinear(s.program) ? this.warmSets(id, item.top).length : 0;
       if (warmTotal && warm.some(Boolean)) entry.warm = warm.slice(0, warmTotal).filter(Boolean).length + '/' + warmTotal;
@@ -775,6 +777,7 @@ export class Tracker {
   }
 
   reset() {
+    if (this.strava) this.strava.disconnect();
     const f = fresh();
     f.tab = 'settings';
     this.save(f);

@@ -1,6 +1,6 @@
 // Thin wrappers over Capacitor plugins, with browser fallbacks so the same
 // bundle runs as the HTML preview.
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Capacitor, CapacitorHttp, registerPlugin } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { Haptics } from '@capacitor/haptics';
 import { Share } from '@capacitor/share';
@@ -20,13 +20,28 @@ export const health = isNative ? {
   async remove(ids) { await HealthSync.deleteSessions({ ids }); }
 } : null;
 
+// Strava's API has no CORS, so requests go through Android rather than fetch().
+export const strava = isNative ? {
+  async http({ method, url, headers = {}, form, multipart }) {
+    const req = { method, url, headers: { ...headers } };
+    if (form) { req.headers['Content-Type'] = 'application/x-www-form-urlencoded'; req.data = form; }
+    if (multipart) { req.headers['Content-Type'] = 'multipart/form-data'; req.dataType = 'formData'; req.data = multipart; }
+    const { status, data } = await CapacitorHttp.request(req);
+    return { status, data };
+  },
+  // Not an allowed in-app host, so Capacitor hands it to the Strava app or the browser.
+  open(url) { window.location.href = url; }
+} : null;
+
 // Our own plugin: WorkoutNotificationPlugin.kt. It owns the workout notification,
 // its Done button and the rest alert, so all three work while this page is asleep.
 const Workout = registerPlugin('WorkoutNotification');
 
-export function init({ onBack, onDone, onOpen }) {
+export function init({ onBack, onDone, onOpen, onUrl }) {
   if (!isNative) return;
   App.addListener('backButton', () => onBack());
+  App.addListener('appUrlOpen', ({ url }) => onUrl(url));
+  App.getLaunchUrl().then((r) => { if (r && r.url) onUrl(r.url); }).catch(() => {});
   Workout.addListener('done', () => onDone());
   Workout.addListener('open', () => onOpen());
 }
