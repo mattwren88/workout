@@ -10,7 +10,7 @@
 // Texas Method follows Rippetoe's template: Monday 5×5 at 90% of Friday,
 // Wednesday squat 2×5 at 80% of Monday, Friday a new 5-rep best; bench and
 // press alternate weeks.
-import { SCHEMES, roundTo, round2, step } from './model.js';
+import { SCHEMES, roundTo, round2, step, plateJump, loadStep } from './model.js';
 
 export const PROGRAMS = {
   sl: {
@@ -43,11 +43,12 @@ export const LINEAR_PLAN = { A: ['squat', 'bench', 'row'], B: ['squat', 'ohp', '
 
 export const daysFor = (program) => (PROGRAMS[program] || PROGRAMS.sl).days;
 export const isLinear = (program) => !!(PROGRAMS[program] || PROGRAMS.sl).linear;
-const fine = (unit) => (unit === 'kg' ? 1.25 : 2.5);
+// Finest rounding for top sets; coarser when the plates owned can't do the usual jump.
+const fine = (s) => (plateJump(s) > step(s.unit) ? plateJump(s) : (s.unit === 'kg' ? 1.25 : 2.5));
 
 // Madcow weekly bump: +2.5%, never less than the smallest plate pair.
-export function madcowBump(w, unit) {
-  return round2(Math.max(w + fine(unit), roundTo(w * 1.025, fine(unit))));
+export function madcowBump(w, s) {
+  return round2(Math.max(w + fine(s), roundTo(w * 1.025, fine(s))));
 }
 
 /**
@@ -57,7 +58,7 @@ export function madcowBump(w, unit) {
  * where idx lists the sets that must all hit their reps.
  */
 export function planFor(s, day, schemeFor) {
-  const st = step(s.unit), bar = s.bar;
+  const st = loadStep(s), bar = s.bar;
   const at = (x) => Math.max(bar, roundTo(x, st));
   const sets = (n, reps, w) => Array.from({ length: n }, () => ({ reps, w }));
   const W = s.weights;
@@ -82,7 +83,7 @@ export function planFor(s, day, schemeFor) {
     return ['squat', 'bench', 'row'].map((id) => {
       const T = W[id];
       if (day === 'F') {
-        const triple = Math.max(bar, roundTo(T * 1.025, fine(s.unit)));
+        const triple = Math.max(bar, roundTo(T * 1.025, fine(s)));
         return {
           id, label: 'ramp · triple +2.5% · back-off 8',
           sets: ramp(T, [0.5, 0.625, 0.75, 0.875]).concat([{ reps: 3, w: triple }, { reps: 8, w: at(T * 0.75) }]),

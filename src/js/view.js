@@ -2,7 +2,7 @@
 // collected during render; main.js dispatches clicks to them.
 import {
   LIFTS, LADDER, ACC_LIB, PLATE_SIZES, THEMES, FONTS, KB_ROUTINE, EXTRA_REST, CYCLE, schemeLabel, barChoices,
-  fmt, round2, clock, liftEntry, entryWeight, entryUnit
+  fmt, round2, clock, plateJump, liftEntry, entryWeight, entryUnit
 } from './model.js';
 import { PROGRAMS, DAY_TITLES, isLinear, daysFor, GUIDE, QUIZ, recommend } from './programs.js';
 
@@ -172,6 +172,7 @@ export function render(t, now) {
     const ramp = t.isRamp(item);
     let last = lastText(t.lastFor(id, lift.name), item.sets[item.sets.length - 1].reps);
     if (s.fails[id] > 0) last += ' · miss ' + s.fails[id] + '/3';
+    if (item.progress && item.progress.type !== 'pct' && t.incFor(id) && s.streak[id] > 0) last += ' · good ' + s.streak[id] + '/' + s.every[id];
     const nextScheme = LADDER[sk];
     const offer = !!s.offers[id] && !!nextScheme && s.program === 'sl';
     // Warm-ups: optional sets you can tap, ramping to the work weight.
@@ -331,20 +332,28 @@ export function render(t, now) {
     gh += section('MAIN LIFTS', Object.keys(LIFTS).map((id) => {
       const l = LIFTS[id];
       const sch = s.program === 'madcow' ? 'top set' : (s.program === 'texas' ? (id === 'dead' ? '1×5' : '5-rep target') : schemeLabel(t.schemeFor(id)));
-      const inc = s.program === 'madcow' ? '+2.5%' : '+' + fmt(s.incs[id]) + ' ' + s.unit;
-      const incLocked = s.program === 'madcow' || (s.program === 'texas' && id === 'row');
       return `<div class="cfg"><div class="stripe stripe--thin" style="background:${l.color}"></div>
         <div class="grow"><div class="progress__name">${l.name}</div><div class="cfg__links">
-          <button class="chip-btn${locked ? ' is-locked' : ''}" ${locked ? 'disabled' : ''} aria-label="Change ${l.name} sets and reps, now ${sch}" ${on(() => t.cycleScheme(id))}>${sch}</button>
-          <button class="chip-btn${incLocked ? ' is-locked' : ''}" ${incLocked ? 'disabled' : ''} aria-label="Change ${l.name} increment, now ${inc}" ${on(() => t.cycleInc(id))}>${inc}</button></div></div>
+          <button class="chip-btn${locked ? ' is-locked' : ''}" ${locked ? 'disabled' : ''} aria-label="Change ${l.name} sets and reps, now ${sch}" ${on(() => t.cycleScheme(id))}>${sch}</button></div></div>
         <button class="pm" aria-label="Lower ${l.name} weight" ${on(() => t.adjust(id, -1))}>&minus;</button>
         <input class="cfg__w num" type="number" inputmode="decimal" step="any" min="0" value="${fmt(s.weights[id])}" aria-label="${l.name} weight in ${s.unit}" data-num="weight:${id}">
         <button class="pm" aria-label="Raise ${l.name} weight" ${on(() => t.adjust(id, 1))}>+</button></div>`;
     }).join(''), isLinear(s.program)
-      ? 'Hit every rep and the lift goes up next time; miss and it repeats; three misses in a row drops it 10%. Tap a weight to type it. The chips set sets × reps and how much is added after a good session. After two deloads the log offers a lower-volume step: 5×5 → 3×5 → 3×3.'
+      ? 'Miss a rep and the weight repeats; three misses in a row drops it 10%. Tap a weight to type it, or the chip to change sets × reps. After two deloads the log offers a lower-volume step: 5×5 → 3×5 → 3×3.'
       : (s.program === 'madcow'
         ? 'Weights are your top set of 5: Monday for squat, bench and row; Wednesday for press and deadlift. The ramps are worked out from them. Texas Method doesn\'t use row.'
         : 'Weights are your Friday 5-rep targets (deadlift: its Monday 1×5). Monday and Wednesday are worked out from them. Row isn\'t part of Texas Method.'));
+    gh += section('PROGRESSION', s.program === 'madcow'
+      ? '<p class="note">Madcow sets its own progression: +2.5% a week after a good session, rounded to your plates.</p>'
+      : Object.keys(LIFTS).filter((id) => s.program !== 'texas' || id !== 'row').map((id) => {
+        const l = LIFTS[id], inc = t.incFor(id), n = s.every[id];
+        const incText = inc ? '+' + fmt(inc) + ' ' + s.unit : 'HOLD';
+        const everyText = n === 1 ? 'every workout' : 'every ' + n + ' workouts';
+        return `<div class="cfg"><div class="stripe stripe--thin" style="background:${l.color}"></div>
+          <div class="grow"><div class="progress__name">${l.name}</div><div class="cfg__links">
+            <button class="chip-btn" aria-label="${l.name} increase, now ${incText}. Tap to change." ${on(() => t.cycleInc(id))}>${incText}</button>
+            ${inc ? `<button class="chip-btn" aria-label="${l.name} goes up ${everyText}. Tap to change." ${on(() => t.cycleEvery(id))}>${everyText}</button>` : '<span class="note">stays the same</span>'}</div></div></div>`;
+      }).join('') + `<p class="note">Tap to change how much is added and how often. Only workouts where you hit every rep of that lift count. Your smallest plates allow jumps of ${fmt(plateJump(s))} ${s.unit}; change them under My equipment. Accessories and kettlebells stay at the weight you set.</p>`);
     gh += section('DAY C', `<div class="grid2">
         <button class="seg${s.dayC.kb ? ' is-on' : ''}" aria-pressed="${!!s.dayC.kb}" ${on(() => t.toggleDayC('kb'))}>KB ROUTINE</button>
         <button class="seg${s.dayC.cycle ? ' is-on' : ''}" aria-pressed="${!!s.dayC.cycle}" ${on(() => t.toggleDayC('cycle'))}>CYCLING</button></div>
@@ -358,12 +367,21 @@ export function render(t, now) {
         <button class="seg seg--day${day ? ' is-on' : ''}" aria-label="${d.name}: ${day ? 'on ' + dayNames[day] : 'off'}. Tap to change." ${on(() => t.cycleAccDay(d.key))}>${dayNames[day]}</button></div>`;
     }).join(''));
     html += group('training', 'TRAINING', PROGRAMS[s.program].name + ' · ' + Object.keys(s.accs).length + ' accessories', gh);
+    const owned = t.pairs();
+    gh = section('BAR WEIGHT', `<div class="grid3">${seg(barChoices(s.unit).map((b) => [b, b + ' ' + s.unit]), s.bar, (b) => t.save({ bar: b }))}</div>`);
+    gh += section(`MY PLATES (${s.unit.toUpperCase()} · PAIRS)`, `<p class="note">Set how many pairs of each plate you have, 0 for none. Progression, warm-ups and plate math use only these. Smallest jump: <b>${fmt(plateJump(s))} ${s.unit}</b>.</p>
+      ${PLATE_SIZES[s.unit].map((p) => {
+        const n = owned[p] || 0;
+        return `<div class="cfg"><div class="grow"><b class="${n ? '' : 'muted'}">${fmt(p)} ${s.unit}</b></div>
+          <button class="pm" aria-label="One fewer pair of ${fmt(p)}" ${on(() => t.setPairs(p, -1))}>&minus;</button>
+          <div class="cfg__w">${n}</div>
+          <button class="pm" aria-label="One more pair of ${fmt(p)}" ${on(() => t.setPairs(p, 1))}>+</button></div>`;
+      }).join('')}
+      <button class="link" ${on(() => t.setState({ tab: 'plates' }))}>Plate calculator →</button>`, 'Pounds and kilograms keep separate plate lists.');
+    html += group('equipment', 'MY EQUIPMENT', fmt(s.bar) + ' ' + s.unit + ' bar · smallest jump ' + fmt(plateJump(s)) + ' ' + s.unit, gh);
     gh = '';
     gh += section('UNITS', `<div class="grid2">${seg([['lb', 'POUNDS'], ['kg', 'KILOGRAMS']], s.unit, (u) => t.setUnit(u))}</div>`,
       'Switching converts your working weights and rounds them to plates and bells you can load.');
-    gh += section('BAR WEIGHT', `<div class="grid3">${seg(barChoices(s.unit).map((b) => [b, b + ' ' + s.unit]), s.bar, (b) => t.save({ bar: b }))}</div>`,
-      'Used for warm-ups and the plate math.' +
-      `</p><button class="link" ${on(() => t.setState({ tab: 'plates' }))}>Plate calculator and my plates →</button><p class="note">`);
     gh += section('REST AFTER A GOOD SET', `<div class="grid3">${seg([[90, '1:30'], [120, '2:00'], [180, '3:00']], s.restGood, (r) => t.save({ restGood: r }))}</div>`,
       'After a missed set the timer counts to 5:00. Accessories and kettlebell sets rest 1:30. The phone buzzes when time is up.');
     gh += section('THEME', `<div class="themes">${THEMES.map((th) => {
@@ -376,7 +394,7 @@ export function render(t, now) {
       return `<button class="font${sel ? ' is-on' : ''}" aria-pressed="${sel}" ${on(() => t.save({ font: f.id }))}>
         <span class="font__sample"${f.family ? ` style="font-family:${esc(f.family)}"` : ''}>Aa 185</span><span class="font__name">${f.name}</span></button>`;
     }).join('')}</div>`, 'Swaps the type in any theme. Theme’s own keeps each theme’s pairing.');
-    html += group('gear', 'GYM & DISPLAY', (s.unit === 'kg' ? 'kilograms' : 'pounds') + ' · ' + fmt(s.bar) + ' ' + s.unit + ' bar · ' + clock(s.restGood) + ' rest · ' + s.theme + (s.font !== 'auto' ? ' · ' + s.font : ''), gh);
+    html += group('gear', 'UNITS, REST & DISPLAY', (s.unit === 'kg' ? 'kilograms' : 'pounds') + ' · ' + clock(s.restGood) + ' rest · ' + s.theme + (s.font !== 'auto' ? ' · ' + s.font : ''), gh);
     gh = '';
     gh += section('GOOGLE HEALTH', t.health
       ? `<div class="grid2">
@@ -463,9 +481,7 @@ export function render(t, now) {
 
   // ---------- PLATES ----------
   const platesView = () => {
-    const owned = t.pairs();
-    const smallest = Math.min(...Object.keys(owned).map(Number).filter((p) => owned[p] > 0), Infinity);
-    const stepW = isFinite(smallest) ? smallest * 2 : (s.unit === 'kg' ? 2.5 : 5);
+    const stepW = plateJump(s);
     const target = typeof s.calcW === 'number' ? s.calcW : (s.weights.squat || s.bar);
     const L = t.loadout(target);
     const setW = (x) => t.setState({ calcW: Math.max(s.bar, round2(x)) });
@@ -489,16 +505,7 @@ export function render(t, now) {
       ${L.exact ? '' : `<p class="msg is-danger">Can’t make ${fmt(target)} with your plates. Closest is ${fmt(L.total)} ${s.unit}.</p>`}
       <div class="calc__lifts">${Object.keys(LIFTS).map((id) => `<button class="link link--sm" ${on(() => setW(s.weights[id]))}>${{ squat: 'Squat', bench: 'Bench', row: 'Row', ohp: 'Press', dead: 'Deadlift' }[id]} ${fmt(s.weights[id])}</button>`).join('')}</div>
     </section>`;
-    html += `<section class="block"><h2 class="label">MY PLATES (${s.unit.toUpperCase()} · PAIRS)</h2>
-      <p class="note">Set how many pairs of each plate your gym has. Warm-ups, set weights and this calculator only use what's here. Set to 0 for plates you don't have.</p>
-      ${PLATE_SIZES[s.unit].map((p) => {
-        const n = owned[p] || 0;
-        return `<div class="cfg"><div class="grow"><b class="${n ? '' : 'muted'}">${fmt(p)} ${s.unit}</b></div>
-          <button class="pm" aria-label="One fewer pair of ${fmt(p)}" ${on(() => t.setPairs(p, -1))}>&minus;</button>
-          <div class="cfg__w">${n}</div>
-          <button class="pm" aria-label="One more pair of ${fmt(p)}" ${on(() => t.setPairs(p, 1))}>+</button></div>`;
-      }).join('')}
-      <p class="note">Switching units under Setup keeps a separate plate list for pounds and kilograms.</p></section>`;
+    html += `<section class="block"><button class="link" ${on(() => t.setState({ tab: 'settings', setupOpen: { equipment: true } }))}>Change my plates and bar →</button></section>`;
     return html;
   };
 

@@ -393,3 +393,58 @@ test('a running rest survives a restart; a finished one does not come back', () 
   late.resumeRest(rest);
   assert.equal(late.state.restFrom, null);
 });
+
+// Kilograms, lightest plates 2.5 kg.
+const kgGym = () => {
+  const t = make();
+  t.setUnit('kg');
+  t.setPairs(1.25, -2);
+  return t;
+};
+const squatDay = (t, reps) => { t.save({ next: 'A' }); logAll(t, 'squat', reps); t.finish(); return t.state.history[0].lifts[0].outcome; };
+
+test('progression: +5 kg after every 2 good workouts; a miss does not count', () => {
+  const t = kgGym();
+  t.setWeight('squat', 60);
+  t.cycleEvery('squat');
+  assert.equal(t.incFor('squat'), 5); // stored 2.5 isn't loadable
+  assert.equal(squatDay(t), 'repeat · good 1/2');
+  assert.equal(squatDay(t, 3), 'repeat · miss 1/3');
+  const b = make({ saved: persisted(t.state) }); // banked workout survives a restart
+  assert.equal(squatDay(b), 'next 65');
+  assert.equal(b.state.streak.squat, 0);
+  assert.equal(squatDay(b), 'repeat · good 1/2');
+  b.setWeight('squat', 80); // new weight starts the count again
+  assert.equal(squatDay(b), 'repeat · good 1/2');
+});
+
+test('progression: hold keeps the weight, and old backups go up every workout', () => {
+  const t = kgGym();
+  assert.equal(t.state.incs.squat, 2.5);
+  const seen = [];
+  for (let i = 0; i < 3; i++) { t.cycleInc('squat'); seen.push(t.incFor('squat')); }
+  assert.deepEqual(seen, [10, 0, 5]);
+  t.cycleInc('squat'); t.cycleInc('squat');
+  t.setWeight('squat', 60);
+  assert.equal(squatDay(t), 'hold 60');
+  const old = persisted(make().state);
+  delete old.every; delete old.streak;
+  assert.equal(squatDay(make({ saved: old })), 'next 50');
+});
+
+test('owned plates drive jumps, rounding and deloads', () => {
+  const t = kgGym();
+  t.setWeight('squat', 62.5); // left over from when 1.25s were around
+  assert.equal(squatDay(t), 'next 65');
+  t.setWeight('squat', 62.5); t.adjust('squat', -1);
+  assert.equal(t.state.weights.squat, 60);
+  t.adjust('squat', 1);
+  assert.equal(t.state.weights.squat, 65);
+  assert.ok(t.warmSets('squat', 65).every((x) => t.loadout(x.w).exact));
+  t.setWeight('squat', 25);
+  squatDay(t, 3); squatDay(t, 3);
+  assert.equal(squatDay(t, 3), 'deload to 20');
+  t.setProgram('madcow');
+  t.save({ weights: { ...t.state.weights, squat: 100 }, next: 'F' });
+  assert.ok(setsOf(t, 'squat').every((x) => t.loadout(x.w).exact));
+});
