@@ -31,7 +31,7 @@ export const ACC_LIB = [
   { key: 'dip', name: 'Dips', sets: 3, reps: 8, kind: 'bw' },
   { key: 'pushup', name: 'Push-ups', sets: 3, reps: 10, kind: 'bw' },
   { key: 'facepull', name: 'Face Pulls', sets: 3, reps: 12, kind: 'wt', dflt: { lb: 30, kg: 12.5 } },
-  { key: 'curl', name: 'Barbell Curls', sets: 3, reps: 10, kind: 'wt', dflt: { lb: 45, kg: 20 } },
+  { key: 'curl', name: 'Barbell Curls', sets: 3, reps: 10, kind: 'wt', barbell: true, dflt: { lb: 45, kg: 20 } },
   { key: 'tricep', name: 'Triceps Extensions', sets: 3, reps: 10, kind: 'wt', dflt: { lb: 25, kg: 10 } },
   { key: 'kbswing', name: 'KB Swings', sets: 5, reps: 10, kind: 'kb', dflt: { lb: 35, kg: 16 } },
   { key: 'goblet', name: 'Goblet Squats', sets: 3, reps: 8, kind: 'kb', dflt: { lb: 35, kg: 16 } },
@@ -128,10 +128,22 @@ export const defaultIncs = (unit) => (unit === 'kg'
   ? { squat: 2.5, bench: 2.5, row: 2.5, ohp: 2.5, dead: 5 }
   : { squat: 5, bench: 5, row: 5, ohp: 5, dead: 10 });
 export const zeros = () => ({ squat: 0, bench: 0, row: 0, ohp: 0, dead: 0 });
-export const incChoices = (unit) => (unit === 'kg' ? [1.25, 2.5, 5] : [2.5, 5, 10]);
+export const ones = () => ({ squat: 1, bench: 1, row: 1, ohp: 1, dead: 1 });
+// Increments worth offering when `jump` is the smallest one the plates allow; 0 holds the weight.
+export const incChoices = (unit, jump) => [jump]
+  .concat((unit === 'kg' ? [1.25, 2.5, 5, 10] : [2.5, 5, 10, 20]).filter((x) => x > jump), 0);
+export const EVERY_CHOICES = [1, 2, 3, 4];
 export const barChoices = (unit) => (unit === 'kg' ? [20, 15, 10] : [45, 35, 33]);
 
 export const step = (unit) => (unit === 'kg' ? 2.5 : 5);
+// Smallest change you can make to a loaded bar: one pair of the smallest plates owned.
+export function plateJump(s) {
+  const pairs = s.inventory[s.unit] || {};
+  const sizes = Object.keys(pairs).map(Number).filter((p) => pairs[p] > 0);
+  return sizes.length ? round2(Math.min(...sizes) * 2) : step(s.unit);
+}
+// Rounding for warm-ups, ramps and deloads. Micro plates don't make these fussier.
+export const loadStep = (s) => Math.max(step(s.unit), plateJump(s));
 export const extraStep = (kind, unit) => (kind === 'kb' ? (unit === 'kg' ? 4 : 5) : (unit === 'kg' ? 2.5 : 5));
 export const roundTo = (x, s) => Math.round(x / s) * s;
 export const round2 = (x) => Math.round(x * 100) / 100;
@@ -147,7 +159,7 @@ export function extraDef(key) {
 
 export function fresh() {
   return {
-    program: 'sl', texasPress: 'bench', unit: 'lb', bar: 45, incs: defaultIncs('lb'), restGood: 180,
+    program: 'sl', texasPress: 'bench', unit: 'lb', bar: 45, incs: defaultIncs('lb'), every: ones(), streak: zeros(), restGood: 180,
     weights: defaults('lb'), fails: zeros(), deloads: zeros(), schemes: defaultSchemes(),
     offers: {}, accs: {}, accW: {}, accSR: {}, dayC: { kb: true, cycle: false }, cycleMins: 45,
     cycleDone: false, healthSync: false, inventory: defaultInventory(), theme: 'ledger', font: 'auto', onboarded: false, mode: 'bar', next: 'A', sets: {}, history: [],
@@ -161,7 +173,7 @@ export function fresh() {
 // The v3 backup format. Matches the prototype exactly so old backups restore.
 export function persisted(m) {
   return {
-    v: 3, program: m.program, texasPress: m.texasPress, unit: m.unit, bar: m.bar, incs: m.incs, restGood: m.restGood,
+    v: 3, program: m.program, texasPress: m.texasPress, unit: m.unit, bar: m.bar, incs: m.incs, every: m.every, streak: m.streak, restGood: m.restGood,
     weights: m.weights, fails: m.fails, deloads: m.deloads, schemes: m.schemes, offers: m.offers,
     accs: m.accs, accW: m.accW, accSR: m.accSR, dayC: m.dayC, cycleMins: m.cycleMins,
     cycleDone: m.cycleDone, healthSync: m.healthSync, inventory: m.inventory, theme: m.theme, font: m.font, onboarded: m.onboarded, mode: m.mode, next: m.next, sets: m.sets,
@@ -177,6 +189,10 @@ export function absorb(s, p) {
   s.unit = p.unit;
   s.bar = typeof p.bar === 'number' ? p.bar : (p.unit === 'kg' ? 20 : 45);
   s.incs = Object.assign(defaultIncs(p.unit), obj(p.incs));
+  // Good sessions needed before a lift goes up, and how many are banked.
+  s.every = Object.assign(ones(), obj(p.every));
+  for (const id in s.every) if (!EVERY_CHOICES.includes(s.every[id])) s.every[id] = 1;
+  s.streak = Object.assign(zeros(), obj(p.streak));
   s.restGood = typeof p.restGood === 'number' ? p.restGood : 180;
   s.weights = Object.assign(defaults(p.unit), p.weights);
   s.fails = Object.assign(zeros(), obj(p.fails));
@@ -318,6 +334,18 @@ export class Tracker {
     return L.exact ? txt : txt + ' · closest ' + fmt(L.total);
   }
 
+  // Increment for a lift, raised to the smallest jump the plates allow. 0 = hold.
+  incFor(id) {
+    const inc = this.state.incs[id];
+    return inc > 0 ? Math.max(inc, plateJump(this.state)) : 0;
+  }
+
+  // `inc` up from w, settling on the nearest loadable weight below if the plates can't make it.
+  raise(w, inc) {
+    const target = round2(w + inc), L = this.loadout(target);
+    return !L.exact && L.total > w ? L.total : target;
+  }
+
   setPairs(size, dir) {
     const unit = this.state.unit;
     const cur = { ...this.pairs() };
@@ -327,7 +355,7 @@ export class Tracker {
   }
 
   warmups(id, w, label) {
-    const lift = LIFTS[id], bar = this.state.bar, st = step(this.state.unit);
+    const lift = LIFTS[id], bar = this.state.bar, st = loadStep(this.state);
     const rows = [];
     if (w > bar) {
       if (lift.barWarm) rows.push({ w: bar, reps: '2×5' });
@@ -435,7 +463,10 @@ export class Tracker {
   // Typed weight: clamped to the bar, kept to quarter units.
   setWeight(id, value) {
     if (!(id in this.state.weights) || !isFinite(value)) return;
-    this.save({ weights: { ...this.state.weights, [id]: Math.max(this.state.bar, roundTo(value, 0.25)) } });
+    this.save({
+      weights: { ...this.state.weights, [id]: Math.max(this.state.bar, roundTo(value, 0.25)) },
+      streak: { ...this.state.streak, [id]: 0 }
+    });
   }
 
   // Show the setup nudge until a weight is set, a session is logged or it's dismissed.
@@ -446,23 +477,31 @@ export class Tracker {
 
   adjust(id, dir) {
     const s = this.state, w = { ...s.weights };
-    const inc = Math.min(s.incs[id], step(s.unit));
-    w[id] = Math.max(s.bar, round2(w[id] + dir * inc));
-    this.save({ weights: w });
+    const inc = Math.max(plateJump(s), Math.min(this.incFor(id) || step(s.unit), step(s.unit)));
+    const L = this.loadout(w[id]);
+    if (dir > 0) w[id] = this.raise(w[id], inc);
+    // Off the plates' grid: the first step down lands on the next loadable weight.
+    else w[id] = Math.max(s.bar, !L.exact && w[id] - L.total < inc ? L.total : round2(w[id] - inc));
+    this.save({ weights: w, streak: { ...s.streak, [id]: 0 } });
   }
 
   adjustExtra(def, dir) {
-    const s = this.state, st = extraStep(def.kind, s.unit);
+    const s = this.state, st = def.barbell ? loadStep(s) : extraStep(def.kind, s.unit);
     const accW = { ...s.accW };
-    accW[def.key] = Math.max(st, round2(this.extraW(def) + dir * st));
+    // Land on multiples of the step, even from a weight the plates can't make.
+    const n = this.extraW(def) / st;
+    accW[def.key] = Math.max(st, round2((dir > 0 ? Math.floor(n + 1e-6) + 1 : Math.ceil(n - 1e-6) - 1) * st));
     this.save({ accW });
   }
 
   cycleInc(id) {
-    const s = this.state, ch = incChoices(s.unit);
-    const incs = { ...s.incs };
-    incs[id] = ch[(ch.indexOf(s.incs[id]) + 1) % ch.length];
-    this.save({ incs });
+    const s = this.state, ch = incChoices(s.unit, plateJump(s));
+    this.save({ incs: { ...s.incs, [id]: ch[(ch.indexOf(this.incFor(id)) + 1) % ch.length] } });
+  }
+
+  cycleEvery(id) {
+    const s = this.state, ch = EVERY_CHOICES;
+    this.save({ every: { ...s.every, [id]: ch[(ch.indexOf(s.every[id]) + 1) % ch.length] } });
   }
 
   cycleScheme(id) {
@@ -521,7 +560,7 @@ export class Tracker {
   setUnit(unit) {
     const s = this.state;
     if (unit === s.unit) return;
-    const st = step(unit), bar = unit === 'kg' ? 20 : 45;
+    const st = loadStep({ ...s, unit }), bar = unit === 'kg' ? 20 : 45;
     const conv = (x) => (unit === 'kg' ? x / 2.20462 : x * 2.20462);
     const w = {};
     for (const id in s.weights) w[id] = Math.max(bar, roundTo(conv(s.weights[id]), st));
@@ -529,10 +568,12 @@ export class Tracker {
     for (const k of Object.keys(s.accW)) {
       const def = extraDef(k);
       if (!def) continue;
-      const es = extraStep(def.kind, unit);
+      const es = def.barbell ? st : extraStep(def.kind, unit);
       accW[k] = Math.max(es, roundTo(conv(s.accW[k]), es));
     }
-    this.save({ unit, weights: w, bar, incs: defaultIncs(unit), accW });
+    const incs = defaultIncs(unit);
+    for (const id in incs) if (s.incs[id] === 0) incs[id] = 0; // held lifts stay held
+    this.save({ unit, weights: w, bar, incs, accW });
   }
 
   // Switching keeps working weights; each program reads them as its own base.
@@ -540,7 +581,7 @@ export class Tracker {
     if (p === this.state.program) return;
     const days = daysFor(p);
     const next = days.includes(this.state.next) ? this.state.next : days[0];
-    this.save({ program: p, next, sets: {}, offers: {}, sessionStart: null, restFrom: null, restLift: null });
+    this.save({ program: p, next, sets: {}, offers: {}, streak: zeros(), sessionStart: null, restFrom: null, restLift: null });
   }
 
   plan(day = this.state.next) { return planFor(this.state, day, (id) => this.schemeFor(id)); }
@@ -634,7 +675,7 @@ export class Tracker {
       });
       return;
     }
-    const weights = { ...s.weights }, fails = { ...s.fails };
+    const weights = { ...s.weights }, fails = { ...s.fails }, streak = { ...s.streak };
     const deloads = { ...s.deloads }, offers = { ...s.offers };
     const logged = [];
     for (const item of this.plan()) {
@@ -652,14 +693,30 @@ export class Tracker {
       if (!pr) {
         outcome = '';
       } else if (ok) {
-        weights[id] = pr.type === 'pct' ? madcowBump(w, s.unit) : round2(w + s.incs[id]);
         fails[id] = 0;
-        outcome = 'next ' + fmt(weights[id]);
+        const inc = this.incFor(id), good = (streak[id] || 0) + 1;
+        if (pr.type === 'pct') {
+          weights[id] = madcowBump(w, s);
+          outcome = 'next ' + fmt(weights[id]);
+        } else if (!inc) {
+          outcome = 'hold ' + fmt(w);
+        } else if (good < s.every[id]) {
+          streak[id] = good;
+          outcome = 'repeat · good ' + good + '/' + s.every[id];
+        } else {
+          weights[id] = this.raise(w, inc);
+          streak[id] = 0;
+          outcome = 'next ' + fmt(weights[id]);
+        }
       } else {
         fails[id] = (fails[id] || 0) + 1;
         if (fails[id] >= 3) {
-          weights[id] = Math.max(s.bar, roundTo(w * 0.9, step(s.unit)));
+          // Big plate jumps can round −10% back up to the same weight, so drop at least one jump.
+          const st = loadStep(s);
+          const down = roundTo(w * 0.9, st);
+          weights[id] = Math.max(s.bar, down < w ? down : down - st);
           fails[id] = 0;
+          streak[id] = 0;
           deloads[id] = (deloads[id] || 0) + 1;
           outcome = 'deload to ' + fmt(weights[id]);
           if (s.program === 'sl' && deloads[id] >= 2 && LADDER[sk]) offers[id] = true;
@@ -679,7 +736,7 @@ export class Tracker {
     if (!logged.length) return;
     const history = [{ date, start: s.sessionStart || undefined, workout: s.next, program: s.program, mins: this.sessionMins(), lifts: logged }].concat(s.history);
     this.save({
-      weights, fails, deloads, offers, history, sets: {}, sessionStart: null,
+      weights, fails, streak, deloads, offers, history, sets: {}, sessionStart: null,
       // Texas Method: bench and press swap after each Friday.
       texasPress: s.program === 'texas' && s.next === 'I' ? (s.texasPress === 'ohp' ? 'bench' : 'ohp') : s.texasPress,
       next: this.nextDay(), tab: 'history', confirmFinish: false, openWarm: null, restFrom: null, restLift: null
@@ -702,8 +759,8 @@ export class Tracker {
     const info = this.returnInfo();
     if (!info) return;
     const s = this.state, w = {};
-    for (const id in s.weights) w[id] = Math.max(s.bar, roundTo(s.weights[id] * (1 - info.pct / 100), step(s.unit)));
-    this.save({ weights: w, fails: zeros(), returnSeen: info.lastDate });
+    for (const id in s.weights) w[id] = Math.max(s.bar, roundTo(s.weights[id] * (1 - info.pct / 100), loadStep(s)));
+    this.save({ weights: w, fails: zeros(), streak: zeros(), returnSeen: info.lastDate });
   }
 
   skipReturn() {

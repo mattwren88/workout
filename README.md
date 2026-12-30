@@ -34,6 +34,11 @@ Capacitor plugins (haptics, keep-awake, share/backup) with browser fallbacks.
 Done button logs them natively, so it works with the app asleep or killed. The app picks those sets up when it wakes.
 `cd android && ./gradlew testReleaseUnitTest` covers it.
 
+## Progression and plates
+Setup → Training → Progression sets how much each main lift goes up and after how many good workouts (or holds it).
+Setup → My equipment lists your bar and plates. The smallest pair sets the smallest jump, so if 2.5 kg plates are the
+lightest you own, lifts go up by at least 5 kg and warm-ups and deloads round to match.
+
 ## Strava
 Setup → Data & sync → Strava posts each finished workout with its sets, reps and weights (`src/js/strava.js`).
 It needs a Strava subscription and your own API app from <https://www.strava.com/settings/api>, with the
