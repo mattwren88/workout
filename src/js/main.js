@@ -1,5 +1,5 @@
 import { Tracker } from './model.js';
-import { render, restInfo, restInner, sessionText } from './view.js';
+import { render, PARENT, restInfo, restInner, sessionText } from './view.js';
 import * as native from './native.js';
 import { Strava } from './strava.js';
 
@@ -138,7 +138,7 @@ document.addEventListener('visibilitychange', () => {
 native.init({
   onBack() {
     const s = tracker.state;
-    if (s.tab === 'programs' || s.tab === 'plates') tracker.setState({ tab: 'settings' });
+    if (PARENT[s.tab]) tracker.setState({ tab: PARENT[s.tab], confirmReset: false, backupMsg: '', adding: null });
     else if (s.tab !== 'workout') tracker.setState({ tab: 'workout' });
     else native.minimize();
   },

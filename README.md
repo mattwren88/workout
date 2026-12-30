@@ -35,16 +35,16 @@ Done button logs them natively, so it works with the app asleep or killed. The a
 `cd android && ./gradlew testReleaseUnitTest` covers it.
 
 ## Progression and plates
-Setup → Training → Progression sets how much each main lift goes up and after how many good workouts (or holds it).
+Setup → Lifts sets how much each main lift goes up and after how many good workouts (or holds it).
 Setup → My equipment lists your bar and plates. The smallest pair sets the smallest jump, so if 2.5 kg plates are the
 lightest you own, lifts go up by at least 5 kg and warm-ups and deloads round to match.
 
 ## Strava
-Setup → Data & sync → Strava posts each finished workout with its sets, reps and weights (`src/js/strava.js`).
+Setup → Sync & backup → Strava posts each finished workout with its sets, reps and weights (`src/js/strava.js`).
 It needs a Strava subscription and your own API app from <https://www.strava.com/settings/api>, with the
 Authorization Callback Domain set to `localhost`. Paste the Client ID and Secret into the app; they stay on the
 phone, outside backups. Strava's API can't delete activities, so remove those on Strava.
 
 ## Backup
-Setup → Backup saves a v3 JSON file through the Android share sheet (Drive, email, Files).
+Setup → Sync & backup saves a v3 JSON file through the Android share sheet (Drive, email, Files).
 Restore by opening the file or pasting the text. Backups from the prototype restore too.
