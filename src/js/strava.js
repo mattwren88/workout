@@ -104,7 +104,7 @@ export class Strava {
     const q = new URLSearchParams(url.split('?')[1] || '');
     if (q.get('state') !== this.auth.state) return;
     this.keep({ state: null }); // one use: Android can deliver the same link twice
-    this.tracker.setState({ tab: 'settings', setupOpen: { ...this.tracker.state.setupOpen, data: true } });
+    this.tracker.setState({ tab: 'setup-data' });
     if (!q.get('code')) { this.say(false, 'Strava access was not granted.'); return; }
     if (!(q.get('scope') || '').includes('activity:write')) { this.say(false, 'Strava needs the upload permission. Connect again and leave it ticked.'); return; }
     try {

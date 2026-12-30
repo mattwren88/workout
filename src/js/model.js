@@ -165,7 +165,7 @@ export function fresh() {
     cycleDone: false, healthSync: false, inventory: defaultInventory(), theme: 'ledger', font: 'auto', onboarded: false, mode: 'bar', next: 'A', sets: {}, history: [],
     sessionStart: null, returnSeen: null,
     // UI-only state below, never persisted
-    tab: 'workout', openWarm: null, restFrom: null, restLift: null, restTarget: 180,
+    tab: 'workout', openLift: null, adding: null, openWarm: null, restFrom: null, restLift: null, restTarget: 180,
     confirmReset: false, confirmDel: null, confirmDay: null, confirmFinish: false, healthMsg: '', healthOk: true, stravaMsg: '', stravaOk: true, stravaId: '', stravaSecret: '', backupOpen: false, backupMsg: '', backupOk: true, importText: ''
   };
 }
