@@ -1,14 +1,14 @@
 // Turns Tracker state into HTML. Buttons carry data-act="<n>" pointing at a handler
 // collected during render; main.js dispatches clicks to them.
 import {
-  LIFTS, LADDER, ACC_LIB, PLATE_SIZES, THEMES, FONTS, KB_ROUTINE, EXTRA_REST, CYCLE, schemeLabel, barChoices,
+  LIFTS, LADDER, ACC_LIB, PLATE_SIZES, THEMES, FONTS, DAYC_LIB, NAME_MAX, CYCLE, starterDayC, schemeLabel, barChoices,
   fmt, round2, clock, plateJump, liftEntry, entryWeight, entryUnit
 } from './model.js';
 import { PROGRAMS, DAY_TITLES, isLinear, daysFor, GUIDE, QUIZ, recommend } from './programs.js';
 
 // Setup pages, in menu order.
 const PAGE_TITLES = {
-  'setup-program': 'Program', 'setup-lifts': 'Lifts', 'setup-acc': 'Accessories & Day C', 'setup-gear': 'My equipment',
+  'setup-program': 'Program', 'setup-lifts': 'Lifts', 'setup-acc': 'Accessories', 'setup-dayc': 'Day C', 'setup-gear': 'My equipment',
   'setup-units': 'Units & rest', 'setup-look': 'Look', 'setup-data': 'Sync & backup'
 };
 // Where back goes from each screen under Setup.
@@ -16,6 +16,8 @@ export const PARENT = {
   ...Object.fromEntries(Object.keys(PAGE_TITLES).map((k) => [k, 'settings'])),
   programs: 'setup-program', plates: 'setup-gear'
 };
+// Day C can be opened from the log, and then back returns there.
+export const parentOf = (s) => (s.tab === 'setup-dayc' && s.fromLog ? 'workout' : PARENT[s.tab]);
 const SHORT = { squat: 'Squat', bench: 'Bench', row: 'Row', ohp: 'Press', dead: 'Deadlift' };
 
 // Theme-aware: these resolve through CSS custom properties.
@@ -88,18 +90,22 @@ export function render(t, now) {
     return `<button class="rest${r.up ? ' is-up' : ''}" data-live="rest" style="--pct:${r.pct}%" aria-label="${r.aria}" ${on(() => t.setState({ restFrom: null, restLift: null }))}>${restInner(r)}</button>`;
   };
 
-  const setButtons = (key, n, target, restFull, small) => {
+  const setButtons = (key, n, target, restFull, { small = false, timed = false, ...opts } = {}) => {
     const arr = s.sets[key] || [];
     let html = '';
     for (let i = 0; i < n; i++) {
       const v = arr[i];
       if (v != null) anyLogged = true;
-      const state = v == null ? '' : (v === target ? ' is-full' : ' is-miss');
-      const aria = v == null ? 'not done' : v + ' of ' + target + ' reps';
-      html += `<button class="set${small ? ' set--sm' : ''}${state}" aria-label="Set ${i + 1}: ${aria}" ${on(() => t.tapSet(key, i, n, target, restFull))}>${v == null ? target : v}</button>`;
+      // Over target happens when reps are lowered mid-workout.
+      const state = v == null ? '' : (v >= target ? ' is-full' : ' is-miss');
+      const aria = v == null ? 'not done' : v + ' of ' + target + (timed ? ' seconds' : ' reps');
+      html += `<button class="set${small ? ' set--sm' : ''}${state}" aria-label="Set ${i + 1}: ${aria}" ${on(() => t.tapSet(key, i, n, target, restFull, opts))}>${v == null ? target : v}</button>`;
     }
     return `<div class="sets">${html}</div>`;
   };
+
+  // Day C's editor, opened from the log; `key` opens that exercise.
+  const editDayC = (key) => t.setState({ tab: 'setup-dayc', fromLog: true, openLift: key ? 'c:' + key : null, adding: s.dayC.length ? null : 'dayc', confirmDel: null });
 
   // ---------- LOG ----------
   const logView = () => {
@@ -142,11 +148,9 @@ export function render(t, now) {
         </div></section>`;
     }
     if (isC) {
-      html += '<p class="note note--pad">Light work between lifting days. Keep it easy.</p>';
-      if (s.dayC.cycle) html += cycleCard();
-      const defs = t.dayCExtras();
-      html += defs.map((d) => extraCard(d, KB_ROUTINE.some((k) => k.key === d.key) ? INK : (d.kind === 'kb' ? KB_COLOR : ACC_COLOR))).join('');
-      if (!s.dayC.cycle && !defs.length) html += '<p class="note note--pad">Nothing on Day C yet. Turn on the kettlebell routine or cycling, or add accessories to Day C, under Setup.</p>';
+      html += `<div class="row row--hint"><p class="note">Light work between lifting days. Keep it easy.</p><button class="link nowrap" ${on(() => editDayC())}>EDIT DAY C</button></div>`;
+      html += t.dayCItems().map((d) => (d === CYCLE ? cycleCard() : extraCard(d, d.kind === 'kb' ? INK : ACC_COLOR))).join('');
+      if (!s.dayC.length) html += `<p class="note note--pad">Nothing on Day C yet.</p><button class="btn btn--ink btn--wide" ${on(() => editDayC())}>ADD EXERCISES</button>`;
     } else {
       html += t.plan().map((item) => liftCard(item)).join('');
       const extraDefs = t.activeAccs();
@@ -154,13 +158,13 @@ export function render(t, now) {
         html += '<div class="label label--pad">ACCESSORIES</div>';
         html += extraDefs.map((d) => extraCard(d, d.kind === 'kb' ? KB_COLOR : ACC_COLOR)).join('');
       } else if (Object.keys(s.accs).length === 0) {
-        html += '<p class="note note--pad">Add pull-ups, dips, kettlebell work and more under Setup → Accessories &amp; Day C.</p>';
+        html += '<p class="note note--pad">Add pull-ups, dips, kettlebell work and more under Setup → Accessories.</p>';
       }
     }
 
     // Untapped sets in a started lift count as 0 reps, so confirm before finishing.
     const finishTap = () => {
-      if (!isC && prog.untapped && !s.confirmFinish) { t.setState({ confirmFinish: true }); return; }
+      if (prog.untapped && !s.confirmFinish) { t.setState({ confirmFinish: true }); return; }
       t.finish(); t.syncHealth();
       if (t.strava) t.strava.sync();
     };
@@ -256,23 +260,29 @@ export function render(t, now) {
       </div></section>`;
   };
 
+  const srText = (d) => d.sets + '×' + d.reps + (d.timed ? 's' : '');
   const extraCard = (def, color) => {
-    const key = 'x:' + def.key, hasWeight = def.kind !== 'bw', w = t.extraW(def);
+    const key = def.log, w = def.w, hasWeight = w != null, onC = key.startsWith('c:');
     const open = hasWeight && s.openWarm === key;
     const toggle = () => t.setState({ openWarm: open ? null : key });
+    const step = (dir) => () => (onC ? t.stepDayC(def.key, 'w', dir) : t.adjustExtra(def, dir));
+    const meta = [srText(def), def.note, onC && def.tip].filter(Boolean).join(' · ');
+    // Day C is easy work with its own rest times, so a missed rep doesn't call for a long rest.
+    const opts = { small: true, timed: def.timed, down: def.timed ? 5 : 1, ...(onC ? { missRest: def.rest } : {}) };
     return `<section class="lift lift--extra">
       <div class="stripe" style="background:${color}"></div>
       <div class="lift__body">
         <div class="lift__head">
-          <div><h2 class="lift__name lift__name--sm">${def.name}</h2>
-          <div class="note">${def.sets}×${def.reps}${def.note ? ' · ' + def.note : ''}</div></div>
+          <div><h2 class="lift__name lift__name--sm">${esc(def.name)}</h2>
+          <div class="note">${esc(meta)}</div></div>
           ${hasWeight
             ? `<button class="weight weight--sm weight--btn" aria-expanded="${open}" aria-label="${fmt(w)} ${s.unit}. Tap to adjust." ${on(toggle)}>${fmt(w)}<span class="weight__unit"> ${s.unit}</span></button>`
             : '<div class="weight weight--sm">BW</div>'}
         </div>
-        ${setButtons(key, def.sets, def.reps, EXTRA_REST, true)}
-        <div class="lift__foot"><div>${esc(lastText(t.lastFor(key, def.name), def.reps))}</div></div>
-        ${open ? `<div class="warm"><div class="warm__adjust"><span class="note">Adjust weight</span><div class="pms">${pm(def.name, () => t.adjustExtra(def, -1), () => t.adjustExtra(def, 1))}</div></div></div>` : ''}
+        ${setButtons(key, def.sets, def.reps, def.rest, opts)}
+        <div class="lift__foot"><div>${esc(lastText(t.lastExtra(def), def.reps))}</div></div>
+        ${open ? `<div class="warm"><div class="warm__adjust"><span class="note">Adjust weight</span><div class="pms">${pm(def.name, step(-1), step(1))}</div></div>
+          ${onC ? `<button class="link link--sm" ${on(() => editDayC(def.key))}>Sets, reps &amp; rest →</button>` : ''}</div>` : ''}
       </div></section>`;
   };
 
@@ -298,7 +308,8 @@ export function render(t, now) {
     html += s.history.map((h, idx) => {
       const key = h.date + '|' + idx, confirming = s.confirmDel === key;
       const title = (DAY_TITLES[h.workout] || 'Day ' + h.workout) + (h.program === 'lite' ? ' · Lite' : (h.program === 'madcow' ? ' · Madcow' : (h.program === 'texas' ? ' · Texas' : '')));
-      const kindColor = (l) => (l.kind === 'cardio' || KB_ROUTINE.some((k) => 'x:' + k.key === l.id) ? INK : (l.kind === 'kb' ? KB_COLOR : ACC_COLOR));
+      const onC = h.workout === 'C' || h.workout === 'KB';
+      const kindColor = (l) => (l.kind === 'cardio' || (onC && l.kind === 'kb') ? INK : (l.kind === 'kb' ? KB_COLOR : ACC_COLOR));
       const lifts = (h.lifts || []).map((l) => {
         const m = (l.id && LIFTS[l.id]) || byName[l.name];
         const c = m ? m.color : kindColor(l);
@@ -316,11 +327,11 @@ export function render(t, now) {
   };
 
   // Moving between screens drops half-finished confirmations and open "add" lists.
-  const go = (tab) => t.setState({ tab, confirmReset: false, confirmDel: null, backupMsg: '', adding: null });
+  const go = (tab) => t.setState({ tab, confirmReset: false, confirmDel: null, backupMsg: '', adding: null, fromLog: false });
   const subHead = (title, ic = '') => {
-    const up = PARENT[s.tab];
+    const up = parentOf(s);
     return `<header class="head head--plain">
-      <button class="link link--sm" ${on(() => go(up))}>← ${esc((PAGE_TITLES[up] || 'Setup').toUpperCase())}</button>
+      <button class="link link--sm" ${on(() => go(up))}>← ${esc((up === 'workout' ? 'Log' : PAGE_TITLES[up] || 'Setup').toUpperCase())}</button>
       <h1 class="title${ic ? '' : ' title--sub'}">${ic}${title}</h1></header>`;
   };
 
@@ -329,7 +340,7 @@ export function render(t, now) {
     const page = PARENT[s.tab] ? s.tab : 'menu';
     const section = (label, body, note) => `<section class="block"><h2 class="label">${label}</h2>${body}${note ? `<p class="note">${note}</p>` : ''}</section>`;
     const locked = s.program !== 'sl';
-    const dayNames = { '': 'OFF', both: 'A + B', A: 'DAY A', B: 'DAY B', C: 'DAY C' };
+    const dayNames = { both: 'A + B', A: 'DAY A', B: 'DAY B' };
     const srLinks = (base) => {
       const d = t.def(base);
       return `<div class="cfg__links">
@@ -384,14 +395,9 @@ export function render(t, now) {
         <div class="grow"><b>${d.name}</b>${srLinks(d)}</div>
         <button class="seg seg--day is-on" aria-label="${d.name}: on ${dayNames[s.accs[d.key]]}. Tap to change." ${on(() => t.cycleAccDay(d.key))}>${dayNames[s.accs[d.key]]}</button></div>`).join('')
       + adder('acc', 'ADD AN ACCESSORY', unused.map((d) => [d.name, () => t.cycleAccDay(d.key)])),
-      'Tap the day to change it: A + B → A → B → C → removed. These stay at the weight you set.');
-    gh += section('DAY C', `<div class="grid2">
-        <button class="seg${s.dayC.kb ? ' is-on' : ''}" aria-pressed="${!!s.dayC.kb}" ${on(() => t.toggleDayC('kb'))}>KB ROUTINE</button>
-        <button class="seg${s.dayC.cycle ? ' is-on' : ''}" aria-pressed="${!!s.dayC.cycle}" ${on(() => t.toggleDayC('cycle'))}>CYCLING</button></div>
-      ${s.dayC.kb ? KB_ROUTINE.map((d) => `<div class="cfg"><div class="stripe stripe--thin" style="background:${INK}"></div>
-        <div class="grow"><b>${d.name}</b>${srLinks(d)}</div></div>`).join('') : ''}`,
-      'Light work between lifting days. Set an accessory above to Day C to add it. It doesn\'t change the A/B rotation.');
+      'Tap the day to change it: A + B → A → B → removed. These stay at the weight you set. Day C has its own list.');
     pages['setup-acc'] = gh;
+    pages['setup-dayc'] = dayCPage();
     const owned = t.pairs();
     gh = section('BAR WEIGHT', `<div class="grid3">${seg(barChoices(s.unit).map((b) => [b, b + ' ' + s.unit]), s.bar, (b) => t.save({ bar: b }))}</div>`);
     gh += section(`MY PLATES (${s.unit.toUpperCase()} · PAIRS)`, `<p class="note">How many pairs of each plate you have. Progression, warm-ups and plate math use only these. Smallest jump: <b>${fmt(plateJump(s))} ${s.unit}</b>.</p>
@@ -409,7 +415,7 @@ export function render(t, now) {
     gh += section('UNITS', `<div class="grid2">${seg([['lb', 'POUNDS'], ['kg', 'KILOGRAMS']], s.unit, (u) => t.setUnit(u))}</div>`,
       'Switching converts your working weights and rounds them to plates and bells you can load.');
     gh += section('REST AFTER A GOOD SET', `<div class="grid3">${seg([[90, '1:30'], [120, '2:00'], [180, '3:00']], s.restGood, (r) => t.save({ restGood: r }))}</div>`,
-      'After a missed set the timer counts to 5:00. Accessories and kettlebell sets rest 1:30. The phone buzzes when time is up.');
+      'After a missed set the timer counts to 5:00. Accessories rest 1:30. Day C rest is set per exercise. The phone buzzes when time is up.');
     pages['setup-units'] = gh;
     gh = '';
     gh += section('THEME', `<div class="themes">${THEMES.map((th) => {
@@ -448,11 +454,11 @@ export function render(t, now) {
 
     if (page !== 'menu') return subHead(esc(PAGE_TITLES[page])) + pages[page];
     const weights = Object.keys(LIFTS).filter((id) => s.program !== 'texas' || id !== 'row').map((id) => SHORT[id] + ' ' + fmt(s.weights[id])).join(' · ');
-    const dayC = [s.dayC.kb && 'KB routine', s.dayC.cycle && 'cycling'].filter(Boolean).join(' + ');
     const sums = {
       'setup-program': PROGRAMS[s.program].name,
       'setup-lifts': weights,
-      'setup-acc': (inUse.length ? inUse.length + (inUse.length === 1 ? ' accessory' : ' accessories') : 'No accessories') + (dayC ? ' · Day C: ' + dayC : ''),
+      'setup-acc': (inUse.length ? inUse.length + (inUse.length === 1 ? ' accessory' : ' accessories') : 'No accessories'),
+      'setup-dayc': t.dayCItems().map((d) => d.name).join(' · ') || 'Nothing yet',
       'setup-gear': fmt(s.bar) + ' ' + s.unit + ' bar · ' + fmt(plateJump(s)) + ' ' + s.unit + ' jumps',
       'setup-units': (s.unit === 'kg' ? 'Kilograms' : 'Pounds') + ' · ' + clock(s.restGood) + ' rest',
       'setup-look': THEMES.find((x) => x.id === s.theme).name + ' · ' + FONTS.find((x) => x.id === s.font).name,
@@ -460,6 +466,78 @@ export function render(t, now) {
     };
     return `<header class="head"><h1 class="title">${icon('setup')}Setup</h1></header>` + Object.keys(PAGE_TITLES).map((k) => `<div class="group">
       <button class="group__head" ${on(() => go(k))}><span class="group__txt"><span class="group__title">${esc(PAGE_TITLES[k])}</span><span class="group__sum">${esc(sums[k])}</span></span><span class="group__go" aria-hidden="true">›</span></button></div>`).join('');
+  };
+
+  // ---------- DAY C EDITOR ----------
+  const dayCPage = () => {
+    const items = t.dayCItems();
+    const line = (label, body) => `<div class="opt"><span class="opt__label">${label}</span>${body}</div>`;
+    const stepper = (what, value, down, up) => `<div class="opt__w"><button class="pm" aria-label="Lower ${esc(what)}" ${on(down)}>&minus;</button>${value}<button class="pm" aria-label="Raise ${esc(what)}" ${on(up)}>+</button></div>`;
+    const typed = (d, field, label) => `<input class="cfg__w num" type="number" inputmode="decimal" step="any" min="0" value="${fmt(d[field])}" aria-label="${esc(d.name)} ${label}" data-num="dayc:${d.key}:${field}">`;
+    const field = (d, f, label) => stepper(d.name + ' ' + label, typed(d, f, label), () => t.stepDayC(d.key, f, -1), () => t.stepDayC(d.key, f, 1));
+    const row = (d, i) => {
+      const id = 'c:' + d.key, isOpen = s.openLift === id, ride = d === CYCLE;
+      const sum = ride ? 'tap when done' : [srText(d), d.rest ? 'rest ' + clock(d.rest) : 'no rest timer', d.note].filter(Boolean).join(' · ');
+      const val = ride ? s.cycleMins + ' min' : (d.w == null ? 'BW' : fmt(d.w) + ' ' + s.unit);
+      const restText = `<span class="cfg__w">${d.rest ? clock(d.rest) : 'OFF'}</span>`;
+      const fields = ride
+        ? line('Minutes', stepper('cycling minutes', `<span class="cfg__w">${s.cycleMins}</span>`, () => t.adjustCycle(-1), () => t.adjustCycle(1)))
+        : (s.custom.some((c) => c.key === d.key) ? line('Name', `<input class="field field--name" type="text" maxlength="${NAME_MAX}" value="${esc(d.name)}" aria-label="Exercise name" data-name="${d.key}">`) : '')
+          + (d.w == null ? '' : line('Weight (' + s.unit + ')', field(d, 'w', 'weight')))
+          + line('Sets', field(d, 'sets', 'sets'))
+          + line(d.timed ? 'Seconds' : 'Reps', field(d, 'reps', d.timed ? 'seconds' : 'reps'))
+          + line('Rest', stepper(d.name + ' rest', restText, () => t.stepDayC(d.key, 'rest', -1), () => t.stepDayC(d.key, 'rest', 1)));
+      return `<div class="group${isOpen ? ' is-open' : ''}">
+        <button class="group__head" aria-expanded="${isOpen}" ${on(() => t.setState({ openLift: isOpen ? null : id }))}>
+          <span class="stripe stripe--thin" style="background:${ride || d.kind === 'kb' ? INK : ACC_COLOR}"></span>
+          <span class="group__txt"><span class="group__title">${esc(d.name)}</span><span class="group__sum">${esc(sum)}</span></span>
+          <span class="group__val">${val}</span><span aria-hidden="true">${isOpen ? '▴' : '▾'}</span></button>
+        ${isOpen ? `<div class="opts">${fields}
+          ${line('Order', `<div class="opt__w"><button class="pm" aria-label="Move ${esc(d.name)} up" ${i ? '' : 'disabled'} ${on(() => t.moveDayC(d.key, -1))}>↑</button>
+            <button class="pm" aria-label="Move ${esc(d.name)} down" ${i < items.length - 1 ? '' : 'disabled'} ${on(() => t.moveDayC(d.key, 1))}>↓</button></div>`)}
+          <div class="right"><button class="link link--sm" ${on(() => t.removeDayC(d.key))}>REMOVE FROM DAY C</button></div></div>` : ''}</div>`;
+    };
+
+    const open = s.adding === 'dayc';
+    let html = items.map(row).join('');
+    if (!items.length) {
+      html += `<p class="note note--pad">Nothing on Day C yet. Add exercises below, or start from the kettlebell routine: halos, goblet squats, swings and get-ups.</p>
+        <button class="btn btn--ghost btn--wide" ${on(() => t.save({ dayC: starterDayC(s.unit) }))}>USE THE KETTLEBELL ROUTINE</button>`;
+    }
+    html += `<section class="block"><button class="btn ${open ? 'btn--ghost' : 'btn--ink'}" aria-expanded="${open}" ${on(() => t.setState({ adding: open ? null : 'dayc', confirmDel: null }))}>${open ? 'DONE ADDING' : 'ADD AN EXERCISE'}</button>
+      ${open ? addPanel() : ''}
+      <p class="note">Light work between lifting days. Changes here don’t touch the ${isLinear(s.program) ? 'A/B rotation' : 'weekly plan'} or your accessories.</p></section>`;
+    return html;
+  };
+
+  const addPanel = () => {
+    const free = (list) => list.filter((d) => !t.onDayC(d.key));
+    const pick = (d) => `<button class="seg" ${on(() => t.addDayC(d.key))}>+ ${esc(d.name)}</button>`;
+    const group = (label, list) => (list.length ? `<h2 class="label">${label}</h2><div class="grid2">${list.map(pick).join('')}</div>` : '');
+    const byName = (a, b) => a.name.localeCompare(b.name);
+    const lib = free(DAYC_LIB).sort(byName), mine = free(s.custom);
+    const draft = { name: '', kind: 'kb', timed: false, perSide: false, ...s.draft };
+    const set = (patch) => t.setState({ draft: { ...t.state.draft, ...patch } });
+    const create = () => {
+      const key = t.addCustom({ ...draft, ...t.state.draft });
+      if (key) t.setState({ draft: null, adding: null, openLift: 'c:' + key });
+      else t.setState({ draft: { ...t.state.draft, error: true } });
+    };
+    return `<div class="stack stack--loose">
+      ${mine.length ? `<h2 class="label">YOURS</h2>${mine.map((d) => {
+        const sure = s.confirmDel === d.key;
+        return `<div class="cfg"><div class="grow">${pick(d)}</div><button class="link link--sm${sure ? ' is-danger' : ''}" aria-label="${sure ? 'Tap again to delete' : 'Delete'} ${esc(d.name)}" ${on(() => (sure ? t.deleteCustom(d.key) : t.setState({ confirmDel: d.key })))}>${sure ? 'SURE?' : 'delete'}</button></div>`;
+      }).join('')}` : ''}
+      ${group('KETTLEBELL', lib.filter((d) => d.kind === 'kb'))}
+      ${group('BODYWEIGHT', lib.filter((d) => d.kind === 'bw'))}
+      ${group('OTHER', lib.filter((d) => d.kind === 'wt').concat(free([CYCLE])))}
+      <h2 class="label">MAKE YOUR OWN</h2>
+      <input class="field field--name" type="text" maxlength="${NAME_MAX}" placeholder="Exercise name" aria-label="New exercise name" autocomplete="off" data-draft="name" value="${esc(draft.name)}">
+      ${draft.error ? '<div role="status" class="msg is-danger">Give it a name first.</div>' : ''}
+      <div class="grid3">${seg([['kb', 'KETTLEBELL'], ['wt', 'WEIGHT'], ['bw', 'BODY']], draft.kind, (kind) => set({ kind }))}</div>
+      <div class="grid2">${seg([[false, 'REPS'], [true, 'SECONDS']], draft.timed, (timed) => set({ timed }))}</div>
+      <div class="grid2">${seg([[false, 'BOTH SIDES'], [true, 'PER SIDE']], draft.perSide, (perSide) => set({ perSide }))}</div>
+      <button class="btn btn--ink" ${on(create)}>ADD TO DAY C</button></div>`;
   };
 
   const stravaPanel = () => {

@@ -39,6 +39,12 @@ Setup → Lifts sets how much each main lift goes up and after how many good wor
 Setup → My equipment lists your bar and plates. The smallest pair sets the smallest jump, so if 2.5 kg plates are the
 lightest you own, lifts go up by at least 5 kg and warm-ups and deloads round to match.
 
+## Day C
+Setup → Day C (or Edit Day C on the log) is its own list: add, remove and reorder exercises, and set weight, sets,
+reps or seconds, and rest for each. Make your own if it isn't in the library (`DAYC_LIB` in `model.js`).
+Numbers there are separate from the same exercise used as a Day A or B accessory. Backups from before the list
+existed are converted when they load.
+
 ## Strava
 Setup → Sync & backup → Strava posts each finished workout with its sets, reps and weights (`src/js/strava.js`).
 It needs a Strava subscription and your own API app from <https://www.strava.com/settings/api>, with the

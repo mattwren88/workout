@@ -33,20 +33,45 @@ export const ACC_LIB = [
   { key: 'facepull', name: 'Face Pulls', sets: 3, reps: 12, kind: 'wt', dflt: { lb: 30, kg: 12.5 } },
   { key: 'curl', name: 'Barbell Curls', sets: 3, reps: 10, kind: 'wt', barbell: true, dflt: { lb: 45, kg: 20 } },
   { key: 'tricep', name: 'Triceps Extensions', sets: 3, reps: 10, kind: 'wt', dflt: { lb: 25, kg: 10 } },
-  { key: 'kbswing', name: 'KB Swings', sets: 5, reps: 10, kind: 'kb', dflt: { lb: 35, kg: 16 } },
-  { key: 'goblet', name: 'Goblet Squats', sets: 3, reps: 8, kind: 'kb', dflt: { lb: 35, kg: 16 } },
+  { key: 'kbswing', name: 'Two-Hand Swing', sets: 5, reps: 10, kind: 'kb', tip: 'snap the hips', dflt: { lb: 35, kg: 16 } },
+  { key: 'goblet', name: 'Goblet Squat', sets: 3, reps: 8, kind: 'kb', tip: 'slow, sit deep', dflt: { lb: 35, kg: 16 } },
   { key: 'kbrow', name: 'KB Rows', sets: 3, reps: 8, kind: 'kb', note: 'per side', dflt: { lb: 35, kg: 16 } },
   { key: 'kbpress', name: 'KB Press', sets: 3, reps: 5, kind: 'kb', note: 'per side', dflt: { lb: 25, kg: 12 } }
 ];
 
-export const KB_ROUTINE = [
-  { key: 'kb_halo', name: 'Halos', sets: 2, reps: 5, kind: 'kb', note: 'warm-up · each direction', dflt: { lb: 15, kg: 8 } },
-  { key: 'kb_goblet', name: 'Goblet Squat', sets: 3, reps: 5, kind: 'kb', note: 'slow, sit deep', dflt: { lb: 35, kg: 16 } },
-  { key: 'kb_swing', name: 'Two-Hand Swing', sets: 10, reps: 10, kind: 'kb', note: 'snap the hips, rest as needed', dflt: { lb: 35, kg: 16 } },
-  { key: 'kb_tgu', name: 'Turkish Get-Up', sets: 5, reps: 2, kind: 'kb', note: '1 per side each round', dflt: { lb: 25, kg: 12 } }
-];
+// Day C can also use these. `timed` exercises count seconds instead of reps.
+const bells = (lb, kg) => ({ kind: 'kb', dflt: { lb, kg } });
+export const DAYC_LIB = [
+  { key: 'kb_halo', name: 'Halos', sets: 2, reps: 5, note: 'each direction', tip: 'warm-up', ...bells(15, 8) },
+  { key: 'kb_tgu', name: 'Turkish Get-Up', sets: 5, reps: 2, note: '1 per side each round', ...bells(25, 12) },
+  { key: 'kb_swing1', name: 'One-Arm Swing', sets: 5, reps: 10, note: 'per side', ...bells(35, 16) },
+  { key: 'kb_dead', name: 'KB Deadlift', sets: 3, reps: 10, ...bells(50, 24) },
+  { key: 'kb_rdl', name: 'Single-Leg Deadlift', sets: 3, reps: 8, note: 'per side', ...bells(25, 12) },
+  { key: 'kb_clean', name: 'KB Clean', sets: 5, reps: 5, note: 'per side', ...bells(35, 16) },
+  { key: 'kb_cp', name: 'Clean & Press', sets: 5, reps: 3, note: 'per side', ...bells(25, 12) },
+  { key: 'kb_snatch', name: 'KB Snatch', sets: 5, reps: 5, note: 'per side', ...bells(25, 12) },
+  { key: 'kb_thruster', name: 'KB Thruster', sets: 3, reps: 8, note: 'per side', ...bells(25, 12) },
+  { key: 'kb_lunge', name: 'Goblet Lunge', sets: 3, reps: 8, note: 'per side', ...bells(25, 12) },
+  { key: 'kb_windmill', name: 'Windmill', sets: 3, reps: 5, note: 'per side', ...bells(15, 8) },
+  { key: 'kb_suitcase', name: 'Suitcase Carry', sets: 3, reps: 30, timed: true, note: 'per side', ...bells(35, 16) },
+  { key: 'kb_farmer', name: 'Farmer Carry', sets: 3, reps: 40, timed: true, note: 'a bell in each hand', ...bells(35, 16) },
+  { key: 'kb_overhead', name: 'Overhead Carry', sets: 3, reps: 30, timed: true, note: 'per side', ...bells(25, 12) },
+  { key: 'plank', name: 'Plank', sets: 3, reps: 30, timed: true, kind: 'bw' },
+  { key: 'sideplank', name: 'Side Plank', sets: 3, reps: 20, timed: true, note: 'per side', kind: 'bw' },
+  { key: 'hang', name: 'Dead Hang', sets: 3, reps: 30, timed: true, kind: 'bw' },
+  { key: 'bridge', name: 'Glute Bridge', sets: 3, reps: 12, kind: 'bw' }
+].concat(ACC_LIB);
 
+// What Day C starts with: [key, sets, reps].
+const STARTER = [['kb_halo', 2, 5], ['goblet', 3, 5], ['kbswing', 10, 10], ['kb_tgu', 5, 2]];
+// Keys the old fixed routine used for exercises that are also in the library.
+const OLD_KEYS = { kb_goblet: 'goblet', kb_swing: 'kbswing' };
+const CUSTOM_DFLT = { kb: { lb: 35, kg: 16 }, wt: { lb: 25, kg: 10 } };
+export const DAYC_LIMITS = { sets: [1, 20, 1], reps: [1, 100, 1], secs: [5, 600, 5], rest: [0, 600, 15] };
+
+// On the Day C list like an exercise, but logged as one ride.
 export const CYCLE = { key: 'cycle', name: 'Cycling', kind: 'cardio' };
+export const NAME_MAX = 40;
 export const SET_CHOICES = [1, 2, 3, 4, 5, 6, 8, 10];
 export const REP_CHOICES = [1, 2, 3, 5, 6, 8, 10, 12, 15, 20];
 
@@ -147,6 +172,8 @@ export const loadStep = (s) => Math.max(step(s.unit), plateJump(s));
 export const extraStep = (kind, unit) => (kind === 'kb' ? (unit === 'kg' ? 4 : 5) : (unit === 'kg' ? 2.5 : 5));
 export const roundTo = (x, s) => Math.round(x / s) * s;
 export const round2 = (x) => Math.round(x * 100) / 100;
+// The next multiple of st above or below x.
+export const snap = (x, st, dir) => round2((dir > 0 ? Math.floor(x / st + 1e-6) + 1 : Math.ceil(x / st - 1e-6) - 1) * st);
 export const fmt = (n) => String(round2(n));
 export const clock = (secs) => {
   const m = Math.floor(secs / 60), ss = secs % 60;
@@ -154,18 +181,83 @@ export const clock = (secs) => {
 };
 
 export function extraDef(key) {
-  return ACC_LIB.concat(KB_ROUTINE).find((d) => d.key === key) || null;
+  return ACC_LIB.find((d) => d.key === key) || null;
+}
+
+// ---------- Day C ----------
+// The list holds { key, sets, reps, rest, w } per exercise, or { key: 'cycle' }.
+// Each item keeps its own numbers, so the same exercise can differ on Day A or B.
+const customDef = (c) => ({ ...c, sets: 3, reps: c.timed ? 30 : 10, dflt: CUSTOM_DFLT[c.kind] });
+const findExercise = (key, custom) => {
+  const c = custom.find((d) => d.key === key);
+  return c ? customDef(c) : DAYC_LIB.find((d) => d.key === key) || null;
+};
+const clampTo = ([lo, hi], v) => Math.max(lo, Math.min(hi, Math.round(v)));
+const limitsFor = (def, field) => DAYC_LIMITS[field === 'reps' && def.timed ? 'secs' : field];
+
+// A complete, in-range list item, filling gaps from the exercise's defaults.
+function dayCItem(def, unit, from = {}) {
+  const item = { key: def.key };
+  for (const f of ['sets', 'reps', 'rest']) {
+    const base = f === 'rest' ? EXTRA_REST : def[f];
+    item[f] = clampTo(limitsFor(def, f), Number.isFinite(from[f]) ? from[f] : base);
+  }
+  if (def.kind !== 'bw') item.w = from.w > 0 && Number.isFinite(from.w) ? from.w : def.dflt[unit];
+  return item;
+}
+
+export const starterDayC = (unit) => STARTER.map(([key, sets, reps]) => dayCItem(findExercise(key, []), unit, { sets, reps }));
+
+function cleanCustom(list) {
+  const seen = new Set();
+  return (Array.isArray(list) ? list : []).filter((c) => {
+    const ok = c && /^my_\w+$/.test(c.key) && !seen.has(c.key) && typeof c.name === 'string' && c.name.trim() && ['kb', 'wt', 'bw'].includes(c.kind);
+    if (ok) seen.add(c.key);
+    return ok;
+  }).map((c) => ({ key: c.key, name: c.name.trim().slice(0, NAME_MAX), kind: c.kind, timed: c.timed === true, note: c.note === 'per side' ? c.note : '' }));
+}
+
+function cleanDayC(list, custom, unit) {
+  const out = [];
+  for (const it of list) {
+    if (!it || out.some((x) => x.key === it.key)) continue;
+    const def = findExercise(it.key, custom);
+    if (it.key === CYCLE.key) out.push({ key: CYCLE.key });
+    else if (def) out.push(dayCItem(def, unit, it));
+  }
+  return out;
+}
+
+// Before Day C had its own list it was a fixed kettlebell routine, a cycling
+// switch and any accessories set to day 'C'. Rebuild that as a list.
+function migrateDayC(s, old) {
+  const was = { kb: true, cycle: false, ...old };
+  const list = was.cycle ? [{ key: CYCLE.key }] : [];
+  const accW = { ...s.accW }, accSR = { ...s.accSR }, accs = { ...s.accs }, sets = { ...s.sets };
+  const move = (oldKey, key, base) => {
+    if (!list.some((x) => x.key === key)) {
+      const sr = accSR[oldKey] || {};
+      list.push(dayCItem(findExercise(key, []), s.unit, { sets: sr.sets || base.sets, reps: sr.reps || base.reps, w: accW[oldKey] }));
+      if (sets['x:' + oldKey]) sets['c:' + key] = sets['x:' + oldKey];
+    }
+    delete sets['x:' + oldKey]; delete accW[oldKey]; delete accSR[oldKey]; delete accs[oldKey];
+  };
+  if (was.kb) {
+    for (const [key, n, reps] of STARTER) move(Object.keys(OLD_KEYS).find((k) => OLD_KEYS[k] === key) || key, key, { sets: n, reps });
+  }
+  for (const d of ACC_LIB) if (accs[d.key] === 'C') move(d.key, d.key, d);
+  Object.assign(s, { dayC: list, accW, accSR, accs, sets });
 }
 
 export function fresh() {
   return {
     program: 'sl', texasPress: 'bench', unit: 'lb', bar: 45, incs: defaultIncs('lb'), every: ones(), streak: zeros(), restGood: 180,
     weights: defaults('lb'), fails: zeros(), deloads: zeros(), schemes: defaultSchemes(),
-    offers: {}, accs: {}, accW: {}, accSR: {}, dayC: { kb: true, cycle: false }, cycleMins: 45,
+    offers: {}, accs: {}, accW: {}, accSR: {}, dayC: starterDayC('lb'), custom: [], cycleMins: 45,
     cycleDone: false, healthSync: false, inventory: defaultInventory(), theme: 'ledger', font: 'auto', onboarded: false, mode: 'bar', next: 'A', sets: {}, history: [],
     sessionStart: null, returnSeen: null,
     // UI-only state below, never persisted
-    tab: 'workout', openLift: null, adding: null, openWarm: null, restFrom: null, restLift: null, restTarget: 180,
+    tab: 'workout', openLift: null, adding: null, fromLog: false, draft: null, openWarm: null, restFrom: null, restLift: null, restTarget: 180,
     confirmReset: false, confirmDel: null, confirmDay: null, confirmFinish: false, healthMsg: '', healthOk: true, stravaMsg: '', stravaOk: true, stravaId: '', stravaSecret: '', backupOpen: false, backupMsg: '', backupOk: true, importText: ''
   };
 }
@@ -175,7 +267,7 @@ export function persisted(m) {
   return {
     v: 3, program: m.program, texasPress: m.texasPress, unit: m.unit, bar: m.bar, incs: m.incs, every: m.every, streak: m.streak, restGood: m.restGood,
     weights: m.weights, fails: m.fails, deloads: m.deloads, schemes: m.schemes, offers: m.offers,
-    accs: m.accs, accW: m.accW, accSR: m.accSR, dayC: m.dayC, cycleMins: m.cycleMins,
+    accs: m.accs, accW: m.accW, accSR: m.accSR, dayC: m.dayC, custom: m.custom, cycleMins: m.cycleMins,
     cycleDone: m.cycleDone, healthSync: m.healthSync, inventory: m.inventory, theme: m.theme, font: m.font, onboarded: m.onboarded, mode: m.mode, next: m.next, sets: m.sets,
     history: m.history, sessionStart: m.sessionStart, returnSeen: m.returnSeen
   };
@@ -202,7 +294,6 @@ export function absorb(s, p) {
   s.accs = obj(p.accs);
   s.accW = obj(p.accW);
   s.accSR = obj(p.accSR);
-  s.dayC = Object.assign({ kb: true, cycle: false }, obj(p.dayC));
   s.cycleMins = typeof p.cycleMins === 'number' ? p.cycleMins : 45;
   s.cycleDone = p.cycleDone === true;
   s.healthSync = p.healthSync === true;
@@ -217,6 +308,9 @@ export function absorb(s, p) {
   s.mode = p.mode === 'kb' || p.mode === 'c' ? 'c' : 'bar';
   s.next = daysFor(s.program).includes(p.next) ? p.next : daysFor(s.program)[0];
   s.sets = obj(p.sets);
+  s.custom = cleanCustom(p.custom);
+  if (Array.isArray(p.dayC)) s.dayC = cleanDayC(p.dayC, s.custom, s.unit);
+  else migrateDayC(s, obj(p.dayC));
   s.history = Array.isArray(p.history) ? p.history : [];
   s.sessionStart = typeof p.sessionStart === 'number' ? p.sessionStart : null;
   s.returnSeen = typeof p.returnSeen === 'string' ? p.returnSeen : null;
@@ -308,7 +402,64 @@ export class Tracker {
     this.save({ accSR, sets });
   }
 
-  toggleDayC(field) { this.save({ dayC: { ...this.state.dayC, [field]: !this.state.dayC[field] } }); }
+  // ---------- editing Day C ----------
+  exercise(key) { return findExercise(key, this.state.custom); }
+  onDayC(key) { return this.state.dayC.some((x) => x.key === key); }
+
+  addDayC(key) {
+    if (this.onDayC(key)) return;
+    const def = this.exercise(key), { unit, dayC } = this.state;
+    if (key === CYCLE.key) this.save({ dayC: dayC.concat({ key }) });
+    else if (def) this.save({ dayC: dayC.concat(dayCItem(def, unit, { w: this.state.accW[key] })) });
+  }
+
+  removeDayC(key) {
+    const s = this.state, sets = { ...s.sets };
+    delete sets['c:' + key];
+    this.save({ dayC: s.dayC.filter((x) => x.key !== key), sets, cycleDone: key === CYCLE.key ? false : s.cycleDone });
+  }
+
+  moveDayC(key, dir) {
+    const list = this.state.dayC.slice(), i = list.findIndex((x) => x.key === key), j = i + dir;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    this.save({ dayC: list });
+  }
+
+  // field: sets, reps (seconds when timed), rest or w. Sets already logged stay logged.
+  setDayC(key, field, value) {
+    const def = this.exercise(key);
+    if (!def || !Number.isFinite(value) || (field === 'w' && def.kind === 'bw')) return;
+    const v = field === 'w' ? Math.max(0.25, roundTo(value, 0.25)) : clampTo(limitsFor(def, field), value);
+    this.save({ dayC: this.state.dayC.map((x) => (x.key === key ? { ...x, [field]: v } : x)) });
+  }
+
+  stepDayC(key, field, dir) {
+    const item = this.state.dayC.find((x) => x.key === key), def = this.exercise(key);
+    if (!item || !def) return;
+    const size = field === 'w' ? 0 : limitsFor(def, field)[2];
+    this.setDayC(key, field, field === 'w' ? this.stepWeight(def, item.w, dir) : snap(item[field], size, dir));
+  }
+
+  addCustom({ name, kind = 'kb', timed = false, perSide = false }) {
+    const [c] = cleanCustom([{ key: 'my_' + this.now().toString(36), name, kind, timed, note: perSide ? 'per side' : '' }]);
+    if (!c) return null;
+    while (this.exercise(c.key)) c.key += '0';
+    this.save({ custom: this.state.custom.concat(c) });
+    this.addDayC(c.key);
+    return c.key;
+  }
+
+  renameCustom(key, name) {
+    const clean = String(name).trim().slice(0, NAME_MAX);
+    this.save({ custom: this.state.custom.map((c) => (c.key === key && clean ? { ...c, name: clean } : c)) });
+  }
+
+  // Past sessions keep the name they were logged with.
+  deleteCustom(key) {
+    this.removeDayC(key);
+    this.save({ custom: this.state.custom.filter((c) => c.key !== key) });
+  }
 
   adjustCycle(dir) { this.save({ cycleMins: Math.max(5, this.state.cycleMins + dir * 5) }); }
 
@@ -406,17 +557,17 @@ export class Tracker {
         });
       }
       work.forEach((x, i) => {
-        if (log[i] == null) steps.push({ key, i, reps: x.reps, rest, title: `${name} · Set ${i + 1} of ${work.length}`, text: x.reps + (x.reps === 1 ? ' rep' : ' reps') + (x.w == null ? ' · bodyweight' : ' @ ' + load(x.w)) + (x.note ? ' · ' + x.note : '') });
+        if (log[i] == null) steps.push({ key, i, reps: x.reps, rest, title: `${name} · Set ${i + 1} of ${work.length}`, text: x.reps + (x.timed ? ' seconds' : (x.reps === 1 ? ' rep' : ' reps')) + (x.w == null ? ' · bodyweight' : ' @ ' + load(x.w)) + (x.note ? ' · ' + x.note : '') });
       });
       return { key, steps, started: started || warm.some((_, i) => warmLog[i]) };
     };
-    const extra = (d) => group('x:' + d.key, d.name,
-      Array.from({ length: d.sets }, () => ({ reps: d.reps, w: d.kind === 'bw' ? null : this.extraW(d), note: d.note })), [], EXTRA_REST);
+    const extra = (d) => group(d.log, d.name,
+      Array.from({ length: d.sets }, () => ({ reps: d.reps, w: d.w, note: d.note, timed: d.timed })), [], d.rest);
     const groups = s.mode === 'c'
       ? this.dayCExtras().map(extra)
       : this.plan().map((it) => group(it.id, LIFTS[it.id].name, it.sets, this.warmFor(it), s.restGood)).concat(this.activeAccs().map(extra));
     // An undone first tap leaves the clock running with nothing logged.
-    if (!groups.some((g) => g.started) && !(s.mode === 'c' && s.dayC.cycle && s.cycleDone)) return null;
+    if (!groups.some((g) => g.started) && !(s.mode === 'c' && this.onDayC(CYCLE.key) && s.cycleDone)) return null;
     const rank = (g) => (g.key === s.restLift ? 0 : (g.started ? 1 : 2));
     return groups.slice().sort((a, b) => rank(a) - rank(b)).flatMap((g) => g.steps);
   }
@@ -485,13 +636,14 @@ export class Tracker {
     this.save({ weights: w, streak: { ...s.streak, [id]: 0 } });
   }
 
-  adjustExtra(def, dir) {
+  // Land on multiples of the step, even from a weight the plates can't make.
+  stepWeight(def, w, dir) {
     const s = this.state, st = def.barbell ? loadStep(s) : extraStep(def.kind, s.unit);
-    const accW = { ...s.accW };
-    // Land on multiples of the step, even from a weight the plates can't make.
-    const n = this.extraW(def) / st;
-    accW[def.key] = Math.max(st, round2((dir > 0 ? Math.floor(n + 1e-6) + 1 : Math.ceil(n - 1e-6) - 1) * st));
-    this.save({ accW });
+    return Math.max(st, snap(w, st, dir));
+  }
+
+  adjustExtra(def, dir) {
+    this.save({ accW: { ...this.state.accW, [def.key]: this.stepWeight(def, this.extraW(def), dir) } });
   }
 
   cycleInc(id) {
@@ -530,7 +682,7 @@ export class Tracker {
   }
 
   cycleAccDay(key) {
-    const order = ['', 'both', 'A', 'B', 'C'];
+    const order = ['', 'both', 'A', 'B'];
     const accs = { ...this.state.accs };
     const nxt = order[(order.indexOf(accs[key] || '') + 1) % order.length];
     if (nxt) accs[key] = nxt; else delete accs[key];
@@ -538,21 +690,25 @@ export class Tracker {
   }
 
   // Tap = target reps; each further tap counts down to 0, then clears.
-  tapSet(key, i, n, target, restFull) {
+  // A rest of 0 leaves the timer alone.
+  tapSet(key, i, n, target, restFull, { missRest = MISS_REST, down = 1 } = {}) {
     const s = this.state;
     const sets = { ...s.sets };
     const arr = (sets[key] || []).slice();
     while (arr.length < n) arr.push(null);
     const v = arr[i];
-    const nv = v == null ? target : (v === 0 ? null : v - 1);
+    const nv = v == null ? target : (v === 0 ? null : Math.max(0, v - down));
     arr[i] = nv;
     sets[key] = arr;
     const patch = { sets, confirmFinish: false };
     if (!s.sessionStart && nv != null) patch.sessionStart = this.now();
     if (nv != null) {
       patch.restLift = key;
-      patch.restTarget = nv === target ? restFull : MISS_REST;
-      if (!(s.restLift === key && s.restFrom && v != null)) patch.restFrom = this.now();
+      const rest = nv === target ? restFull : missRest;
+      if (rest) {
+        patch.restTarget = rest;
+        if (!(s.restLift === key && s.restFrom && v != null)) patch.restFrom = this.now();
+      }
     }
     this.save(patch);
   }
@@ -571,9 +727,14 @@ export class Tracker {
       const es = def.barbell ? st : extraStep(def.kind, unit);
       accW[k] = Math.max(es, roundTo(conv(s.accW[k]), es));
     }
+    const dayC = s.dayC.map((x) => {
+      if (x.w == null) return x;
+      const def = this.exercise(x.key), es = def.barbell ? st : extraStep(def.kind, unit);
+      return { ...x, w: Math.max(es, roundTo(conv(x.w), es)) };
+    });
     const incs = defaultIncs(unit);
     for (const id in incs) if (s.incs[id] === 0) incs[id] = 0; // held lifts stay held
-    this.save({ unit, weights: w, bar, incs, accW });
+    this.save({ unit, weights: w, bar, incs, accW, dayC });
   }
 
   // Switching keeps working weights; each program reads them as its own base.
@@ -595,11 +756,11 @@ export class Tracker {
   // Today's workout from the day row: a program day, or 'C'.
   pickDay(d, guard = false) {
     const s = this.state;
-    if (d === 'C') { if (s.mode !== 'c') this.save({ mode: 'c', restFrom: null, restLift: null, confirmDay: null }); return; }
+    if (d === 'C') { if (s.mode !== 'c') this.save({ mode: 'c', restFrom: null, restLift: null, confirmDay: null, confirmFinish: false }); return; }
     const changing = d !== s.next;
     // Switching barbell days drops today's logged sets, so ask for a second tap.
     if (changing && guard && s.confirmDay !== d) { this.setState({ confirmDay: d }); return; }
-    const patch = { mode: 'bar', confirmDay: null };
+    const patch = { mode: 'bar', confirmDay: null, confirmFinish: false };
     if (changing) Object.assign(patch, { next: d, sets: {}, sessionStart: null, openWarm: null, restFrom: null, restLift: null });
     this.save(patch);
   }
@@ -608,25 +769,28 @@ export class Tracker {
     this.save({ next: this.nextDay(), sets: {}, sessionStart: null, openWarm: null, restFrom: null, restLift: null });
   }
 
+  // Accessories and Day C exercises share one shape: a library entry plus today's
+  // sets, reps, rest and w (null = bodyweight), and `log`, its key in state.sets.
   activeAccs() {
-    const s = this.state;
-    const today = s.mode === 'c' ? 'C' : abSlot(s.next);
-    return ACC_LIB.filter((d) => { const day = s.accs[d.key]; return day === today || (day === 'both' && today !== 'C'); })
-      .map((d) => this.def(d));
+    const s = this.state, today = abSlot(s.next);
+    return ACC_LIB.filter((d) => s.accs[d.key] === today || s.accs[d.key] === 'both')
+      .map((d) => ({ ...this.def(d), rest: EXTRA_REST, w: d.kind === 'bw' ? null : this.extraW(d), log: 'x:' + d.key }));
   }
 
-  // Everything with set buttons on Day C, in order: kettlebell routine, then accessories.
-  dayCExtras() {
-    const kb = this.state.dayC.kb ? KB_ROUTINE.map((d) => this.def(d)) : [];
-    return kb.concat(this.activeAccs());
+  // The Day C list in order; cycling is included as CYCLE.
+  dayCItems() {
+    return this.state.dayC.map((x) => (x.key === CYCLE.key ? CYCLE : { ...this.exercise(x.key), w: null, ...x, log: 'c:' + x.key }));
   }
+
+  // Everything with set buttons on Day C.
+  dayCExtras() { return this.dayCItems().filter((d) => d !== CYCLE); }
 
   logExtra(def, arr) {
     const s = this.state, reps = [];
     let any = false;
-    for (let i = 0; i < def.sets; i++) { const v = arr[i]; if (v != null) any = true; reps.push(v == null ? 0 : v); }
+    for (let i = 0; i < def.sets; i++) { const v = arr[i]; if (v != null) any = true; reps.push((v == null ? 0 : v) + (def.timed ? 's' : '')); }
     if (!any) return null;
-    const w = def.kind === 'bw' ? null : this.extraW(def);
+    const w = def.w;
     return {
       id: 'x:' + def.key, name: def.name, w, unit: s.unit, kind: def.kind,
       weightText: w == null ? 'bodyweight' : fmt(w) + ' ' + s.unit,
@@ -639,8 +803,8 @@ export class Tracker {
   setProgress() {
     const s = this.state;
     const groups = s.mode === 'c'
-      ? this.dayCExtras().map((d) => ['x:' + d.key, d.sets])
-      : this.plan().map((it) => [it.id, it.sets.length]).concat(this.activeAccs().map((d) => ['x:' + d.key, d.sets]));
+      ? this.dayCExtras().map((d) => [d.log, d.sets])
+      : this.plan().map((it) => [it.id, it.sets.length]).concat(this.activeAccs().map((d) => [d.log, d.sets]));
     let done = 0, total = 0, untapped = 0;
     for (const [key, n] of groups) {
       const arr = s.sets[key] || [];
@@ -648,7 +812,7 @@ export class Tracker {
       done += logged; total += n;
       if (logged) untapped += n - logged;
     }
-    if (s.mode === 'c' && s.dayC.cycle) { total += 1; if (s.cycleDone) done += 1; }
+    if (s.mode === 'c' && this.onDayC(CYCLE.key)) { total += 1; if (s.cycleDone) done += 1; }
     return { done, total, untapped };
   }
 
@@ -661,17 +825,15 @@ export class Tracker {
     const s = this.state;
     const date = new Date(this.now()).toISOString();
     if (s.mode === 'c') {
-      const defs = this.dayCExtras();
-      const cLogged = defs.map((d) => this.logExtra(d, s.sets['x:' + d.key] || [])).filter(Boolean);
-      if (s.dayC.cycle && s.cycleDone) {
-        cLogged.unshift({ id: 'x:cycle', name: CYCLE.name, w: null, kind: 'cardio', weightText: s.cycleMins + ' min', reps: '', outcome: '' });
-      }
+      const ride = { id: 'x:cycle', name: CYCLE.name, w: null, kind: 'cardio', weightText: s.cycleMins + ' min', reps: '', outcome: '' };
+      const items = this.dayCItems();
+      const cLogged = items.map((d) => (d === CYCLE ? (s.cycleDone ? ride : null) : this.logExtra(d, s.sets[d.log] || []))).filter(Boolean);
       if (!cLogged.length) return;
       const cSets = { ...s.sets };
-      defs.forEach((d) => { delete cSets['x:' + d.key]; });
+      items.forEach((d) => { delete cSets[d.log]; });
       this.save({
         history: [{ date, start: s.sessionStart || undefined, workout: 'C', mins: this.sessionMins(), lifts: cLogged }].concat(s.history),
-        sets: cSets, cycleDone: false, sessionStart: null, tab: 'history', restFrom: null, restLift: null
+        sets: cSets, cycleDone: false, sessionStart: null, tab: 'history', confirmFinish: false, restFrom: null, restLift: null
       });
       return;
     }
@@ -732,7 +894,7 @@ export class Tracker {
       if (warmTotal && warm.some(Boolean)) entry.warm = warm.slice(0, warmTotal).filter(Boolean).length + '/' + warmTotal;
       logged.push(entry);
     }
-    this.activeAccs().forEach((d) => { const e = this.logExtra(d, s.sets['x:' + d.key] || []); if (e) logged.push(e); });
+    this.activeAccs().forEach((d) => { const e = this.logExtra(d, s.sets[d.log] || []); if (e) logged.push(e); });
     if (!logged.length) return;
     const history = [{ date, start: s.sessionStart || undefined, workout: s.next, program: s.program, mins: this.sessionMins(), lifts: logged }].concat(s.history);
     this.save({
@@ -818,6 +980,19 @@ export class Tracker {
       for (const l of h.lifts || []) if (liftEntry(l, id, name)) return l;
     }
     return null;
+  }
+
+  // Last time for an accessory or Day C exercise, preferring the same kind of day.
+  lastExtra(def) {
+    const isC = (h) => h.workout === 'C' || h.workout === 'KB', onC = def.log.startsWith('c:');
+    const same = (l) => (l.id ? (OLD_KEYS[l.id.slice(2)] || l.id.slice(2)) === def.key : l.name === def.name);
+    let other = null;
+    for (const h of this.state.history) {
+      const l = (h.lifts || []).find(same);
+      if (l && isC(h) === onC) return l;
+      other = other || l;
+    }
+    return other || null;
   }
 
   backupText() { return JSON.stringify(persisted(this.state)); }

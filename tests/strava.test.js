@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Tracker, persisted, ACC_LIB, KB_ROUTINE, LIFTS } from '../src/js/model.js';
+import { Tracker, persisted, DAYC_LIB, LIFTS } from '../src/js/model.js';
 import { Strava, EXERCISES, REDIRECT, strengthFile } from '../src/js/strava.js';
 
 const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k), m }; };
@@ -39,7 +39,14 @@ const fileOf = (req) => JSON.parse(Buffer.from(req.multipart.find((p) => p.key =
 
 test('every lift and accessory has a Strava exercise', () => {
   for (const id of Object.keys(LIFTS)) assert.ok(EXERCISES[id], id);
-  for (const d of ACC_LIB.concat(KB_ROUTINE)) assert.ok(EXERCISES['x:' + d.key], d.key);
+  for (const d of DAYC_LIB) assert.ok(EXERCISES['x:' + d.key], d.key);
+});
+
+test('timed sets go to Strava as seconds, not reps', () => {
+  const f = strengthFile({ date: '2026-10-01T12:00:00.000Z', mins: 20, lifts: [
+    { id: 'x:plank', name: 'Plank', w: null, unit: 'lb', reps: '30s 25s 0s' }, { id: 'x:my_1', name: 'Mine', w: 16, unit: 'kg', reps: '5' }] });
+  assert.deepEqual(f.sets, [{ exercise_type: 'PLANK_HOLD', duration: 30 }, { exercise_type: 'PLANK_HOLD', duration: 25 },
+    { exercise_type: 'TOTAL_BODY_GENERIC', repetitions: 5, weight: 16 }]);
 });
 
 test('connect: right request, one-use link, keys never in a backup', async () => {
@@ -168,7 +175,7 @@ test('refreshes an expired token and keeps the new refresh token', async () => {
 test('Day C rides are off by default, and post as a Ride when on', async () => {
   const e = setup();
   await e.connect();
-  const ride = () => { e.t.setMode('c'); e.t.save({ dayC: { kb: false, cycle: true } }); e.t.toggleCycleDone(); e.advance(60000); e.t.finish(); };
+  const ride = () => { e.t.setMode('c'); e.t.save({ dayC: [{ key: 'cycle' }] }); e.t.toggleCycleDone(); e.advance(60000); e.t.finish(); };
   ride();
   await e.strava.sync();
   assert.equal(e.reqs.filter((r) => r.url.endsWith('/activities')).length, 0);

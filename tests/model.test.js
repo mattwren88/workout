@@ -106,24 +106,22 @@ test('v3 backup round-trips and persists', () => {
   assert.equal(c.state.weights.squat, 50);
 });
 
-test('Day C logs kb, cycling and C accessories without touching A/B', () => {
+test('Day C logs its own exercises and cycling without touching A/B', () => {
   const t = make();
-  t.cycleAccDay('pullup'); t.cycleAccDay('pullup'); t.cycleAccDay('pullup'); t.cycleAccDay('pullup');
-  assert.equal(t.state.accs.pullup, 'C');
-  t.toggleDayC('cycle');
+  t.addDayC('cycle'); t.addDayC('pullup'); t.addDayC('pullup');
   t.setMode('c');
-  assert.deepEqual(t.dayCExtras().map((d) => d.key), ['kb_halo', 'kb_goblet', 'kb_swing', 'kb_tgu', 'pullup']);
-  t.tapSet('x:kb_swing', 0, 10, 10, 90);
+  assert.deepEqual(t.dayCExtras().map((d) => d.key), ['kb_halo', 'goblet', 'kbswing', 'kb_tgu', 'pullup']);
+  t.tapSet('c:kbswing', 0, 10, 10, 90);
   t.toggleCycleDone();
   t.finish();
   const h = t.state.history[0];
   assert.equal(h.workout, 'C');
-  assert.deepEqual(h.lifts.map((l) => l.name), ['Cycling', 'Two-Hand Swing']);
-  assert.equal(h.lifts[0].weightText, '45 min');
+  assert.deepEqual(h.lifts.map((l) => l.name), ['Two-Hand Swing', 'Cycling']); // list order
+  assert.equal(h.lifts[1].weightText, '45 min');
   assert.equal(t.state.next, 'A');
   assert.equal(t.state.cycleDone, false);
   t.setMode('bar');
-  assert.equal(t.activeAccs().length, 0); // C-only accessory stays off A/B
+  assert.equal(t.activeAccs().length, 0); // Day C exercises stay off A/B
 });
 
 test('accessory sets × reps can be changed and survive backup', () => {
@@ -143,7 +141,7 @@ test('prototype kettlebell mode restores as Day C', () => {
   old.mode = 'kb'; delete old.dayC; delete old.accSR;
   t.restore(JSON.stringify(old));
   assert.equal(t.state.mode, 'c');
-  assert.equal(t.state.dayC.kb, true);
+  assert.deepEqual(t.state.dayC, make().state.dayC);
 });
 
 test('health records: strength session, Day C ride placed before work', () => {
@@ -278,7 +276,7 @@ test('set progress counts logged and untapped sets', () => {
   t.tapSet('squat', 1, 5, 5, 180);
   assert.deepEqual(t.setProgress(), { done: 2, total: 15, untapped: 3 }); // bench/row not started
   t.setMode('c');
-  t.toggleDayC('cycle');
+  t.addDayC('cycle');
   assert.equal(t.setProgress().total, 2 + 3 + 10 + 5 + 1);
 });
 
@@ -361,7 +359,7 @@ test('notification steps: ramp programs and Day C', () => {
   assert.ok(!t.workoutSteps().some((x) => x.key.startsWith('w:')));
   const c = make();
   c.setMode('c');
-  c.tapSet('x:kb_halo', 0, 2, 5, 90);
+  c.tapSet('c:kb_halo', 0, 2, 5, 90);
   assert.equal(c.workoutSteps()[0].title, 'Halos · Set 2 of 2');
 });
 
@@ -447,4 +445,101 @@ test('owned plates drive jumps, rounding and deloads', () => {
   t.setProgram('madcow');
   t.save({ weights: { ...t.state.weights, squat: 100 }, next: 'F' });
   assert.ok(setsOf(t, 'squat').every((x) => t.loadout(x.w).exact));
+});
+
+// ---------- Day C list ----------
+const itemOf = (t, key) => t.state.dayC.find((x) => x.key === key);
+
+test('Day C: the old routine, switches, weights and logged sets carry over', () => {
+  const old = JSON.parse(make().backupText());
+  Object.assign(old, {
+    dayC: { kb: true, cycle: true }, custom: undefined, mode: 'c', sessionStart: 5,
+    accs: { pullup: 'C', dip: 'both' }, accW: { kb_swing: 53, kb_goblet: 44, kbswing: 30 },
+    accSR: { kb_swing: { sets: 8, reps: 12 }, pullup: { sets: 4, reps: 5 }, dip: { sets: 2, reps: 6 } },
+    sets: { 'x:kb_swing': [12, 11], 'x:dip': [6] },
+    history: [{ date: '2026-09-30T12:00:00.000Z', workout: 'C', lifts: [{ id: 'x:kb_goblet', name: 'Goblet Squat', w: 44, weightText: '44 lb', reps: '5 5 5' }] }]
+  });
+  const t = make({ saved: old });
+  assert.deepEqual(t.state.dayC.map((x) => x.key), ['cycle', 'kb_halo', 'goblet', 'kbswing', 'kb_tgu', 'pullup']);
+  assert.deepEqual(itemOf(t, 'kbswing'), { key: 'kbswing', sets: 8, reps: 12, rest: 90, w: 53 });
+  assert.equal(itemOf(t, 'goblet').w, 44);
+  assert.deepEqual(itemOf(t, 'pullup'), { key: 'pullup', sets: 4, reps: 5, rest: 90 });
+  assert.deepEqual(t.state.sets, { 'c:kbswing': [12, 11], 'x:dip': [6] });
+  assert.deepEqual(t.state.accs, { dip: 'both' });
+  assert.deepEqual(t.state.accSR, { dip: { sets: 2, reps: 6 } });
+  assert.equal(t.state.accW.kbswing, 30); // the Day A/B swing keeps its own weight
+  assert.equal(t.lastExtra(t.dayCExtras()[1]).w, 44); // history from the old key
+  const again = make({ saved: persisted(t.state) });
+  assert.deepEqual(persisted(again.state), persisted(t.state)); // migrates once
+
+  old.dayC = { kb: false, cycle: false }; old.accs = {};
+  assert.deepEqual(make({ saved: old }).state.dayC, []); // routine off stays off
+});
+
+test('Day C: add, remove, reorder and edit survive a restart', () => {
+  const t = make();
+  t.addDayC('kb_clean'); t.removeDayC('kb_tgu'); t.moveDayC('kb_clean', -1); t.moveDayC('kb_halo', -1);
+  assert.deepEqual(t.state.dayC.map((x) => x.key), ['kb_halo', 'goblet', 'kb_clean', 'kbswing']);
+  t.stepDayC('kbswing', 'sets', -1); t.stepDayC('kbswing', 'sets', -1);
+  t.stepDayC('kbswing', 'rest', -1);
+  t.setDayC('kbswing', 'w', 53); t.setDayC('kbswing', 'reps', 15);
+  assert.deepEqual(itemOf(t, 'kbswing'), { key: 'kbswing', sets: 8, reps: 15, rest: 75, w: 53 });
+  t.stepDayC('kbswing', 'w', 1);
+  assert.equal(itemOf(t, 'kbswing').w, 55);
+  t.setDayC('kbswing', 'sets', 0); t.setDayC('kbswing', 'reps', 999); t.setDayC('kbswing', 'w', NaN);
+  assert.deepEqual(itemOf(t, 'kbswing'), { key: 'kbswing', sets: 1, reps: 100, rest: 75, w: 55 });
+  const b = make(); b.restore(t.backupText());
+  assert.deepEqual(b.state.dayC, t.state.dayC);
+  for (const x of t.state.dayC.slice()) t.removeDayC(x.key);
+  assert.deepEqual(make({ saved: persisted(t.state) }).state.dayC, []); // empty stays empty
+});
+
+test('Day C: the same exercise on Day A keeps separate sets and last time', () => {
+  const t = make();
+  t.cycleAccDay('goblet'); // A + B
+  t.tapSet('x:goblet', 0, 3, 8, 90);
+  t.setMode('c');
+  assert.equal(t.setProgress().done, 0);
+  t.tapSet('c:goblet', 0, 3, 5, 90); t.finish();
+  assert.deepEqual(t.state.sets['x:goblet'], [8, null, null]);
+  t.setMode('bar'); t.finish();
+  assert.equal(t.lastExtra(t.activeAccs()[0]).reps, '8 0 0');
+  assert.equal(t.lastExtra(t.dayCExtras()[1]).reps, '5 0 0');
+});
+
+test('Day C: custom timed exercise, from adding to history and deleting', () => {
+  const t = make();
+  assert.equal(t.addCustom({ name: '  ' }), null);
+  const key = t.addCustom({ name: ' Bottoms-up hold ', kind: 'kb', timed: true, perSide: true });
+  const twin = t.addCustom({ name: 'Other', kind: 'bw' }); // same clock tick
+  assert.notEqual(key, twin);
+  t.renameCustom(key, 'Bottoms-up'); t.renameCustom(key, '');
+  const b = make({ saved: persisted(t.state) });
+  b.setMode('c');
+  const d = b.dayCExtras().find((x) => x.key === key);
+  assert.deepEqual([d.name, d.sets, d.reps, d.timed, d.note, d.w], ['Bottoms-up', 3, 30, true, 'per side', 35]);
+  const tap = (i) => b.tapSet(d.log, i, 3, 30, d.rest, { missRest: d.rest, down: 5 });
+  tap(0); tap(1); tap(1);
+  assert.equal(b.state.restTarget, 90); // not the 5:00 missed-lift rest
+  assert.match(b.workoutSteps()[0].text, /^30 seconds @ 35 lb · per side$/);
+  b.finish();
+  assert.equal(b.state.history[0].lifts[0].reps, '30s 25s 0s');
+  b.deleteCustom(key);
+  assert.ok(!b.onDayC(key) && !b.exercise(key));
+  assert.equal(b.state.history[0].lifts[0].name, 'Bottoms-up');
+});
+
+test('Day C: rest off leaves the timer alone; units convert; bad data is dropped', () => {
+  const t = make();
+  t.tapSet('c:kb_halo', 0, 2, 5, 0);
+  assert.equal(t.state.restFrom, null);
+  assert.equal(t.state.restLift, 'c:kb_halo');
+  t.addDayC('pullup'); t.setUnit('kg');
+  assert.deepEqual(t.state.dayC.map((x) => x.w), [8, 16, 16, 12, undefined]);
+  const bad = JSON.parse(t.backupText());
+  bad.custom = [null, { key: '"><b>', name: 'x', kind: 'kb' }, { key: 'my_1', name: 'Ok', kind: 'nope' }];
+  bad.dayC = [null, { key: 'gone' }, { key: 'goblet', sets: 'x', reps: 1e9, w: -4 }, { key: 'goblet' }];
+  const b = make({ saved: bad });
+  assert.deepEqual(b.state.custom, []);
+  assert.deepEqual(b.state.dayC, [{ key: 'goblet', sets: 3, reps: 100, rest: 90, w: 16 }]);
 });
