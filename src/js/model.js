@@ -43,7 +43,7 @@ export const ACC_LIB = [
 const bells = (lb, kg) => ({ kind: 'kb', dflt: { lb, kg } });
 export const DAYC_LIB = [
   { key: 'kb_halo', name: 'Halos', sets: 2, reps: 5, note: 'each direction', tip: 'warm-up', ...bells(15, 8) },
-  { key: 'kb_tgu', name: 'Turkish Get-Up', sets: 5, reps: 2, note: '1 per side each round', ...bells(25, 12) },
+  { key: 'kb_tgu', name: 'Turkish Get-Up', sets: 5, reps: 2, repStep: 2, note: 'alternate sides', ...bells(25, 12) },
   { key: 'kb_swing1', name: 'One-Arm Swing', sets: 5, reps: 10, note: 'per side', ...bells(35, 16) },
   { key: 'kb_dead', name: 'KB Deadlift', sets: 3, reps: 10, ...bells(50, 24) },
   { key: 'kb_rdl', name: 'Single-Leg Deadlift', sets: 3, reps: 8, note: 'per side', ...bells(25, 12) },
@@ -80,6 +80,13 @@ export const PLATE_SIZES = {
   lb: [55, 45, 35, 25, 15, 10, 5, 2.5, 1.25, 1, 0.5, 0.25],
   kg: [25, 20, 15, 10, 5, 2.5, 2, 1.25, 1, 0.5, 0.25]
 };
+// Kettlebells to pick from: competition and poured sizes, plus even-pound sets.
+export const BELL_SIZES = {
+  lb: [5, 9, 10, 13, 15, 18, 20, 25, 26, 30, 35, 40, 44, 45, 50, 53, 55, 60, 62, 70, 80, 88, 97, 106],
+  kg: [4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 36, 40, 44, 48]
+};
+// The nearest bell owned, or w itself when none are listed.
+const nearestBell = (w, owned) => (owned.length ? owned.reduce((a, b) => (Math.abs(b - w) < Math.abs(a - w) ? b : a)) : w);
 export const defaultInventory = () => ({
   lb: { 45: 8, 35: 2, 25: 2, 10: 2, 5: 2, 2.5: 2 },
   kg: { 20: 8, 15: 2, 10: 2, 5: 2, 2.5: 2, 1.25: 2 }
@@ -193,7 +200,7 @@ const findExercise = (key, custom) => {
   return c ? customDef(c) : DAYC_LIB.find((d) => d.key === key) || null;
 };
 const clampTo = ([lo, hi], v) => Math.max(lo, Math.min(hi, Math.round(v)));
-const limitsFor = (def, field) => DAYC_LIMITS[field === 'reps' && def.timed ? 'secs' : field];
+const limitsFor = (def, field) => DAYC_LIMITS[['reps', 'low', 'top'].includes(field) ? (def.timed ? 'secs' : 'reps') : field];
 
 // A complete, in-range list item, filling gaps from the exercise's defaults.
 function dayCItem(def, unit, from = {}) {
@@ -203,8 +210,16 @@ function dayCItem(def, unit, from = {}) {
     item[f] = clampTo(limitsFor(def, f), Number.isFinite(from[f]) ? from[f] : base);
   }
   if (def.kind !== 'bw') item.w = from.w > 0 && Number.isFinite(from.w) ? from.w : def.dflt[unit];
+  // low and top are only there while progression is on: reps climb from low to top, then the weight goes up.
+  if (Number.isFinite(from.low) && Number.isFinite(from.top)) {
+    item.low = Math.min(item.reps, clampTo(limitsFor(def, 'reps'), from.low));
+    item.top = Math.max(item.reps, clampTo(limitsFor(def, 'reps'), from.top));
+  }
   return item;
 }
+
+// How far reps go up after a good session.
+export const repJump = (def) => (def.timed ? DAYC_LIMITS.secs[2] : def.repStep || 1);
 
 export const starterDayC = (unit) => STARTER.map(([key, sets, reps]) => dayCItem(findExercise(key, []), unit, { sets, reps }));
 
@@ -254,10 +269,10 @@ export function fresh() {
     program: 'sl', texasPress: 'bench', unit: 'lb', bar: 45, incs: defaultIncs('lb'), every: ones(), streak: zeros(), restGood: 180,
     weights: defaults('lb'), fails: zeros(), deloads: zeros(), schemes: defaultSchemes(),
     offers: {}, accs: {}, accW: {}, accSR: {}, dayC: starterDayC('lb'), custom: [], cycleMins: 45,
-    cycleDone: false, healthSync: false, inventory: defaultInventory(), theme: 'ledger', font: 'auto', onboarded: false, mode: 'bar', next: 'A', sets: {}, history: [],
+    cycleDone: false, healthSync: false, inventory: defaultInventory(), bells: { lb: [], kg: [] }, theme: 'ledger', font: 'auto', onboarded: false, mode: 'bar', next: 'A', sets: {}, history: [],
     sessionStart: null, returnSeen: null,
     // UI-only state below, never persisted
-    tab: 'workout', openLift: null, adding: null, fromLog: false, draft: null, openWarm: null, restFrom: null, restLift: null, restTarget: 180,
+    tab: 'workout', openLift: null, adding: null, fromLog: false, draft: null, chart: 'lifts', openWarm: null, restFrom: null, restLift: null, restTarget: 180,
     confirmReset: false, confirmDel: null, confirmDay: null, confirmFinish: false, healthMsg: '', healthOk: true, stravaMsg: '', stravaOk: true, stravaId: '', stravaSecret: '', backupOpen: false, backupMsg: '', backupOk: true, importText: ''
   };
 }
@@ -268,7 +283,7 @@ export function persisted(m) {
     v: 3, program: m.program, texasPress: m.texasPress, unit: m.unit, bar: m.bar, incs: m.incs, every: m.every, streak: m.streak, restGood: m.restGood,
     weights: m.weights, fails: m.fails, deloads: m.deloads, schemes: m.schemes, offers: m.offers,
     accs: m.accs, accW: m.accW, accSR: m.accSR, dayC: m.dayC, custom: m.custom, cycleMins: m.cycleMins,
-    cycleDone: m.cycleDone, healthSync: m.healthSync, inventory: m.inventory, theme: m.theme, font: m.font, onboarded: m.onboarded, mode: m.mode, next: m.next, sets: m.sets,
+    cycleDone: m.cycleDone, healthSync: m.healthSync, inventory: m.inventory, bells: m.bells, theme: m.theme, font: m.font, onboarded: m.onboarded, mode: m.mode, next: m.next, sets: m.sets,
     history: m.history, sessionStart: m.sessionStart, returnSeen: m.returnSeen
   };
 }
@@ -304,6 +319,8 @@ export function absorb(s, p) {
   s.onboarded = p.onboarded === true || s.history.length > 0;
   const inv = obj(p.inventory), dInv = defaultInventory();
   s.inventory = { lb: Object.keys(obj(inv.lb)).length ? inv.lb : dInv.lb, kg: Object.keys(obj(inv.kg)).length ? inv.kg : dInv.kg };
+  const bells = obj(p.bells);
+  for (const u of ['lb', 'kg']) s.bells[u] = BELL_SIZES[u].filter((w) => Array.isArray(bells[u]) && bells[u].includes(w));
   // 'kb' was the prototype's kettlebell mode; it is now Day C.
   s.mode = p.mode === 'kb' || p.mode === 'c' ? 'c' : 'bar';
   s.next = daysFor(s.program).includes(p.next) ? p.next : daysFor(s.program)[0];
@@ -340,6 +357,8 @@ export function healthRecords(entry) {
   return out;
 }
 
+// The same for accessories and Day C exercises, including keys from the old fixed routine.
+export function extraEntry(l, def) { return l.id ? (OLD_KEYS[l.id.slice(2)] || l.id.slice(2)) === def.key : l.name === def.name; }
 export function liftEntry(l, id, name) { return l.id === id || (!l.id && l.name === name); }
 export function entryWeight(l) { return typeof l.w === 'number' ? l.w : parseFloat(l.weightText); }
 export function entryUnit(l, fallback) {
@@ -410,7 +429,7 @@ export class Tracker {
     if (this.onDayC(key)) return;
     const def = this.exercise(key), { unit, dayC } = this.state;
     if (key === CYCLE.key) this.save({ dayC: dayC.concat({ key }) });
-    else if (def) this.save({ dayC: dayC.concat(dayCItem(def, unit, { w: this.state.accW[key] })) });
+    else if (def) this.save({ dayC: dayC.concat(dayCItem(def, unit, { w: def.kind === 'bw' ? undefined : this.extraW(def) })) });
   }
 
   removeDayC(key) {
@@ -426,12 +445,58 @@ export class Tracker {
     this.save({ dayC: list });
   }
 
-  // field: sets, reps (seconds when timed), rest or w. Sets already logged stay logged.
+  useStarterDayC() { this.save({ dayC: starterDayC(this.state.unit).map((x) => ({ ...x, w: this.startW(this.exercise(x.key)) })) }); }
+
+  // Turn progression on with a sensible range from today's reps, or off.
+  toggleProg(key) {
+    const def = this.exercise(key);
+    if (!def) return;
+    this.save({ dayC: this.state.dayC.map((x) => {
+      if (x.key !== key) return x;
+      const { low, top, ...rest } = x;
+      if (low != null && top != null) return rest;
+      const climb = def.timed ? 4 : (def.repStep ? 1 : (x.reps <= 5 ? 3 : 5));
+      return { ...x, low: x.reps, top: clampTo(limitsFor(def, 'top'), x.reps + climb * repJump(def)) };
+    }) });
+  }
+
+  /**
+   * What a Day C exercise does after its sets in `arr`: { item, outcome }.
+   * Every rep hit adds reps; at the top of the range the weight goes up and reps
+   * start over. Bodyweight work, or the heaviest bell owned, holds at the top.
+   */
+  progress(item, arr) {
+    const def = this.exercise(item.key);
+    if (item.top == null) return { item, outcome: '' };
+    const good = Array.from({ length: item.sets }, (_, i) => arr[i]).every((v) => v != null && v >= item.reps);
+    const s = def.timed ? 's' : '';
+    if (!good) return { item, outcome: 'repeat' };
+    if (item.reps < item.top) {
+      const reps = Math.min(item.top, item.reps + repJump(def));
+      return { item: { ...item, reps }, outcome: 'next ×' + reps + s };
+    }
+    const w = def.kind === 'bw' ? null : this.stepWeight(def, item.w, 1);
+    if (w == null || w <= item.w) return { item, outcome: w == null ? 'top of range' : 'heaviest bell' };
+    return { item: { ...item, w, reps: item.low }, outcome: 'next ' + fmt(w) + ' ×' + item.low + s };
+  }
+
+  // field: sets, reps (seconds when timed), low, top, rest or w. Sets already logged stay logged.
   setDayC(key, field, value) {
     const def = this.exercise(key);
     if (!def || !Number.isFinite(value) || (field === 'w' && def.kind === 'bw')) return;
     const v = field === 'w' ? Math.max(0.25, roundTo(value, 0.25)) : clampTo(limitsFor(def, field), value);
-    this.save({ dayC: this.state.dayC.map((x) => (x.key === key ? { ...x, [field]: v } : x)) });
+    this.save({ dayC: this.state.dayC.map((x) => {
+      if (x.key !== key) return x;
+      const n = { ...x, [field]: v };
+      if (n.top != null) {
+        // Keep low ≤ reps ≤ top: the field just changed wins.
+        if (field === 'low') n.top = Math.max(n.top, v);
+        if (field === 'top') n.low = Math.min(n.low, v);
+        if (field === 'reps') { n.low = Math.min(n.low, v); n.top = Math.max(n.top, v); }
+        n.reps = Math.max(n.low, Math.min(n.top, n.reps));
+      }
+      return n;
+    }) });
   }
 
   stepDayC(key, field, dir) {
@@ -471,7 +536,21 @@ export class Tracker {
 
   extraW(def) {
     const v = this.state.accW[def.key];
-    return typeof v === 'number' ? v : (def.dflt ? def.dflt[this.state.unit] : 0);
+    return typeof v === 'number' ? v : this.startW(def);
+  }
+
+  // ---------- kettlebells ----------
+  // Sizes owned in this unit, lightest first. Empty = not set, so any weight goes.
+  bells(unit = this.state.unit) { return this.state.bells[unit]; }
+
+  toggleBell(w) {
+    const { unit, bells } = this.state, has = bells[unit].includes(w);
+    this.save({ bells: { ...bells, [unit]: BELL_SIZES[unit].filter((x) => (x === w ? !has : bells[unit].includes(x))) } });
+  }
+
+  startW(def) {
+    const w = def.dflt ? def.dflt[this.state.unit] : 0;
+    return def.kind === 'kb' ? nearestBell(w, this.bells()) : w;
   }
 
   pairs() { return this.state.inventory[this.state.unit] || defaultInventory()[this.state.unit]; }
@@ -637,7 +716,10 @@ export class Tracker {
   }
 
   // Land on multiples of the step, even from a weight the plates can't make.
+  // Kettlebells step through the ones owned, and stay put past either end.
   stepWeight(def, w, dir) {
+    const owned = def.kind === 'kb' ? this.bells() : [];
+    if (owned.length) return (dir > 0 ? owned.find((x) => x > w) : owned.filter((x) => x < w).pop()) ?? w;
     const s = this.state, st = def.barbell ? loadStep(s) : extraStep(def.kind, s.unit);
     return Math.max(st, snap(w, st, dir));
   }
@@ -718,19 +800,22 @@ export class Tracker {
     if (unit === s.unit) return;
     const st = loadStep({ ...s, unit }), bar = unit === 'kg' ? 20 : 45;
     const conv = (x) => (unit === 'kg' ? x / 2.20462 : x * 2.20462);
+    const load = (def, x) => {
+      if (def.kind === 'kb' && this.bells(unit).length) return nearestBell(conv(x), this.bells(unit));
+      const es = def.barbell ? st : extraStep(def.kind, unit);
+      return Math.max(es, roundTo(conv(x), es));
+    };
     const w = {};
     for (const id in s.weights) w[id] = Math.max(bar, roundTo(conv(s.weights[id]), st));
     const accW = {};
     for (const k of Object.keys(s.accW)) {
       const def = extraDef(k);
       if (!def) continue;
-      const es = def.barbell ? st : extraStep(def.kind, unit);
-      accW[k] = Math.max(es, roundTo(conv(s.accW[k]), es));
+      accW[k] = load(def, s.accW[k]);
     }
     const dayC = s.dayC.map((x) => {
       if (x.w == null) return x;
-      const def = this.exercise(x.key), es = def.barbell ? st : extraStep(def.kind, unit);
-      return { ...x, w: Math.max(es, roundTo(conv(x.w), es)) };
+      return { ...x, w: load(this.exercise(x.key), x.w) };
     });
     const incs = defaultIncs(unit);
     for (const id in incs) if (s.incs[id] === 0) incs[id] = 0; // held lifts stay held
@@ -827,13 +912,24 @@ export class Tracker {
     if (s.mode === 'c') {
       const ride = { id: 'x:cycle', name: CYCLE.name, w: null, kind: 'cardio', weightText: s.cycleMins + ' min', reps: '', outcome: '' };
       const items = this.dayCItems();
-      const cLogged = items.map((d) => (d === CYCLE ? (s.cycleDone ? ride : null) : this.logExtra(d, s.sets[d.log] || []))).filter(Boolean);
+      const cLogged = [];
+      let dayC = s.dayC;
+      for (const d of items) {
+        const entry = d === CYCLE ? (s.cycleDone ? ride : null) : this.logExtra(d, s.sets[d.log] || []);
+        if (!entry) continue;
+        if (d !== CYCLE) {
+          const next = this.progress(s.dayC.find((x) => x.key === d.key), s.sets[d.log]);
+          entry.outcome = next.outcome;
+          dayC = dayC.map((x) => (x.key === d.key ? next.item : x));
+        }
+        cLogged.push(entry);
+      }
       if (!cLogged.length) return;
       const cSets = { ...s.sets };
       items.forEach((d) => { delete cSets[d.log]; });
       this.save({
         history: [{ date, start: s.sessionStart || undefined, workout: 'C', mins: this.sessionMins(), lifts: cLogged }].concat(s.history),
-        sets: cSets, cycleDone: false, sessionStart: null, tab: 'history', confirmFinish: false, restFrom: null, restLift: null
+        dayC, sets: cSets, cycleDone: false, sessionStart: null, tab: 'history', confirmFinish: false, restFrom: null, restLift: null
       });
       return;
     }
@@ -985,7 +1081,7 @@ export class Tracker {
   // Last time for an accessory or Day C exercise, preferring the same kind of day.
   lastExtra(def) {
     const isC = (h) => h.workout === 'C' || h.workout === 'KB', onC = def.log.startsWith('c:');
-    const same = (l) => (l.id ? (OLD_KEYS[l.id.slice(2)] || l.id.slice(2)) === def.key : l.name === def.name);
+    const same = (l) => extraEntry(l, def);
     let other = null;
     for (const h of this.state.history) {
       const l = (h.lifts || []).find(same);
