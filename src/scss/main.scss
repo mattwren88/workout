@@ -161,6 +161,8 @@ p { margin: 0; }
   border-radius: var(--radius);
   font-size: 20px;
   line-height: 1;
+
+  &:disabled { opacity: 0.35; }
 }
 
 .pms { display: flex; gap: 6px; }
@@ -589,12 +591,19 @@ textarea,
 .group__val { font-family: var(--display); font-weight: 800; font-size: 18px; white-space: nowrap; }
 .group__go { font-size: 24px; line-height: 1; color: var(--muted); }
 .title--sub { font-size: 30px; }
+.btn--wide { width: 100%; margin-top: 10px; }
 
 .opts { padding: 0 0 14px 16px; }
 .opt { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; }
 .opt__label { font-size: 13px; color: var(--muted); }
 .opt__w { display: flex; align-items: center; gap: 8px; }
 .opt .chip-btn { min-height: 44px; }
+.field--name { min-height: 44px; font-size: 16px; }
+.opt .cfg__w { min-width: 64px; }
+.row--hint { padding-top: 10px; }
+.opt .field--name { max-width: 220px; }
+.stack--loose { gap: 10px; }
+.stack--loose > .label:not(:first-child) { margin-top: 10px; }
 
 .block > .link { align-self: flex-start; padding: 0; }
 .cfg__links { flex-wrap: wrap; align-items: baseline; column-gap: 10px; }

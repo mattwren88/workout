@@ -18,7 +18,12 @@ export const EXERCISES = {
   'x:pullup': 'PULL_UP_GENERIC', 'x:chinup': 'PULL_UP_GENERIC', 'x:dip': 'BODY_WEIGHT_DIP', 'x:pushup': 'PUSH_UP_GENERIC',
   'x:facepull': 'FACE_PULL', 'x:curl': 'BARBELL_BICEPS_CURL', 'x:tricep': 'TRICEPS_EXTENSION_GENERIC',
   'x:kbswing': 'KETTLEBELL_SWING', 'x:goblet': 'GOBLET_SQUAT', 'x:kbrow': 'KETTLEBELL_ROW', 'x:kbpress': 'SHOULDER_PRESS_GENERIC',
-  'x:kb_halo': 'KETTLEBELL_HALO', 'x:kb_goblet': 'GOBLET_SQUAT', 'x:kb_swing': 'KETTLEBELL_SWING', 'x:kb_tgu': 'TURKISH_GET_UP'
+  'x:kb_halo': 'KETTLEBELL_HALO', 'x:kb_goblet': 'GOBLET_SQUAT', 'x:kb_swing': 'KETTLEBELL_SWING', 'x:kb_tgu': 'TURKISH_GET_UP',
+  'x:kb_swing1': 'SINGLE_ARM_KETTLEBELL_SWING', 'x:kb_dead': 'KETTLEBELL_DEADLIFT', 'x:kb_rdl': 'SINGLE_LEG_ROMANIAN_DEADLIFTS',
+  'x:kb_clean': 'KETTLEBELL_CLEAN', 'x:kb_cp': 'SINGLE_ARM_CLEAN_AND_PRESS', 'x:kb_snatch': 'SINGLE_ARM_KETTLEBELL_SNATCH',
+  'x:kb_thruster': 'TOTAL_BODY_GENERIC', 'x:kb_lunge': 'KETTLEBELL_LUNGE', 'x:kb_windmill': 'KETTLEBELL_WINDMILL',
+  'x:kb_suitcase': 'SUITCASE_CARRY', 'x:kb_farmer': 'FARMERS_CARRY', 'x:kb_overhead': 'OVERHEAD_CARRY',
+  'x:plank': 'PLANK_HOLD', 'x:sideplank': 'SIDE_PLANK_HOLD', 'x:hang': 'DEAD_HANG', 'x:bridge': 'GLUTE_BRIDGE'
 };
 
 const toKg = (w, unit) => Math.round((unit === 'kg' ? w : w / 2.20462262) * 100) / 100;
@@ -35,10 +40,11 @@ export function strengthFile(entry) {
   for (const l of entry.lifts || []) {
     if (l.id === 'x:cycle') continue;
     const id = l.id || Object.keys(LIFTS).find((k) => LIFTS[k].name === l.name);
-    const reps = (l.reps || '').trim().split(/\s+/).map(Number);
-    reps.forEach((n, i) => {
+    const reps = (l.reps || '').trim().split(/\s+/);
+    reps.forEach((r, i) => {
+      const n = parseInt(r, 10), timed = r.endsWith('s'); // timed sets are logged as '30s'
       if (!(n > 0)) return; // missed entirely: nothing was lifted
-      const set = { exercise_type: EXERCISES[id] || 'TOTAL_BODY_GENERIC', repetitions: n };
+      const set = { exercise_type: EXERCISES[id] || 'TOTAL_BODY_GENERIC', [timed ? 'duration' : 'repetitions']: n };
       const w = l.ws ? l.ws[i] : l.w;
       if (typeof w === 'number') set.weight = toKg(w, l.unit);
       sets.push(set);

@@ -1,5 +1,5 @@
 import { Tracker } from './model.js';
-import { render, PARENT, restInfo, restInner, sessionText } from './view.js';
+import { render, parentOf, restInfo, restInner, sessionText } from './view.js';
 import * as native from './native.js';
 import { Strava } from './strava.js';
 
@@ -80,28 +80,42 @@ function draw() {
   acts = out.acts;
   root.innerHTML = out.html;
   document.getElementById('main').scrollTop = scroll;
+  // Coming from a Day C card: bring that exercise into view.
+  if (s.tab !== lastTab && s.fromLog) {
+    const open = root.querySelector('.group.is-open');
+    if (open) open.scrollIntoView({ block: 'nearest' });
+  }
   lastTab = s.tab;
   syncNative(s);
 }
 
+// A typed value commits on blur and redraws, which would swallow the tap that caused
+// it. So buttons don't take focus from a field; the click commits it first.
+const isCommit = (el) => !!(el && el.dataset && (el.dataset.num || el.dataset.name));
+root.addEventListener('mousedown', (e) => {
+  if (e.target.closest('[data-act]') && isCommit(document.activeElement)) e.preventDefault();
+});
 root.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-act]');
   if (!btn || btn.disabled) return;
   const fn = acts[Number(btn.dataset.act)];
+  if (isCommit(document.activeElement)) document.activeElement.blur();
   if (fn) fn();
 });
 
-// Typed numbers commit on change (blur or Enter), then re-render.
+// Typed numbers and names commit on change (blur or Enter), then re-render.
 root.addEventListener('change', (e) => {
+  if (e.target.dataset && e.target.dataset.name) { tracker.renameCustom(e.target.dataset.name, e.target.value); return; }
   const key = e.target.dataset && e.target.dataset.num;
   if (!key) return;
   const v = parseFloat(e.target.value);
   if (!isFinite(v)) { draw(); return; }
   if (key === 'calc') tracker.setState({ calcW: Math.max(tracker.state.bar, Math.round(v * 4) / 4) });
   else if (key.startsWith('weight:')) tracker.setWeight(key.slice(7), v);
+  else if (key.startsWith('dayc:')) { const [, id, field] = key.split(':'); tracker.setDayC(id, field, v); }
 });
 root.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && e.target.dataset && e.target.dataset.num) e.target.blur();
+  if (e.key === 'Enter' && (isCommit(e.target) || (e.target.dataset && e.target.dataset.draft))) e.target.blur();
 });
 root.addEventListener('focusin', (e) => {
   if (e.target.dataset && e.target.dataset.num) e.target.select();
@@ -111,6 +125,8 @@ root.addEventListener('focusin', (e) => {
 root.addEventListener('input', (e) => {
   const key = e.target.dataset && e.target.dataset.input;
   if (key) tracker.state = { ...tracker.state, [key]: e.target.value };
+  const draft = e.target.dataset && e.target.dataset.draft;
+  if (draft) tracker.state = { ...tracker.state, draft: { ...tracker.state.draft, error: false, [draft]: e.target.value } };
 });
 
 // Every second: update timer text in place (a full re-render would swallow taps).
@@ -138,7 +154,8 @@ document.addEventListener('visibilitychange', () => {
 native.init({
   onBack() {
     const s = tracker.state;
-    if (PARENT[s.tab]) tracker.setState({ tab: PARENT[s.tab], confirmReset: false, backupMsg: '', adding: null });
+    const up = parentOf(s);
+    if (up) tracker.setState({ tab: up, confirmReset: false, confirmDel: null, backupMsg: '', adding: null, fromLog: false });
     else if (s.tab !== 'workout') tracker.setState({ tab: 'workout' });
     else native.minimize();
   },
