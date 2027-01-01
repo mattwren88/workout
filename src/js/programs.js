@@ -14,19 +14,19 @@ import { SCHEMES, roundTo, round2, step, plateJump, loadStep } from './model.js'
 
 export const PROGRAMS = {
   sl: {
-    name: 'STRONGLIFTS 5×5', days: ['A', 'B'], linear: true,
+    name: 'STRONGLIFTS 5×5', title: 'StrongLifts 5×5', days: ['A', 'B'], linear: true,
     note: 'Classic 5×5 on squat, bench, row and press, 1×5 deadlift. Alternate Day A and Day B. Adds weight every session.'
   },
   lite: {
-    name: 'LITE 2×5', days: ['A', 'B'], linear: true,
+    name: 'LITE 2×5', title: 'StrongLifts Lite 2×5', days: ['A', 'B'], linear: true,
     note: 'Same lifts and progression with two sets each. Half the volume, for when recovery is short, like a heavy cycling block.'
   },
   madcow: {
-    name: 'MADCOW 5×5', days: ['M', 'W', 'F'],
+    name: 'MADCOW 5×5', title: 'Madcow 5×5', days: ['M', 'W', 'F'],
     note: 'Intermediate, weekly progress. Monday ramps to a top 5, Wednesday is light, Friday ramps to a triple 2.5% over Monday plus a back-off 8. The weight shown is your Monday top set; it goes up 2.5% after a good Friday.'
   },
   texas: {
-    name: 'TEXAS METHOD', days: ['V', 'R', 'I'],
+    name: 'TEXAS METHOD', title: 'Texas Method', days: ['V', 'R', 'I'],
     note: 'Intermediate, weekly progress. Monday 5×5 at 90%, Wednesday light, Friday a new 5-rep best. Bench and press swap each week. The weight shown is your Friday target; it goes up by the increment after a good Friday.'
   }
 };

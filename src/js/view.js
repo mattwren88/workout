@@ -18,7 +18,6 @@ export const PARENT = {
 };
 // Day C can be opened from the log, and then back returns there.
 export const parentOf = (s) => (s.tab === 'setup-dayc' && s.fromLog ? 'workout' : PARENT[s.tab]);
-const SHORT = { squat: 'Squat', bench: 'Bench', row: 'Row', ohp: 'Press', dead: 'Deadlift' };
 
 // Theme-aware: these resolve through CSS custom properties.
 const ACC_COLOR = 'var(--acc)';
@@ -120,13 +119,13 @@ export function render(t, now) {
     const ret = !isC ? t.returnInfo() : null;
     const program = PROGRAMS[s.program] || PROGRAMS.sl;
     const prog = t.setProgress();
-    // One row picks today's workout and shows what's done this week.
-    const done = doneThisWeek(s, now);
+    // One row picks today's workout and shows what's done this round.
+    const done = t.doneThisRound();
     const hasSets = Object.values(s.sets).some((a) => Array.isArray(a) && a.some((v) => v != null));
     const picks = daysFor(s.program).concat('C').map((d) => {
       const sel = d === 'C' ? isC : (!isC && d === s.next);
       const did = done.has(d);
-      return `<button class="day${sel ? ' is-on' : ''}${did ? ' is-done' : ''}" aria-pressed="${sel}" aria-label="${DAY_TITLES[d]}${did ? ', done this week' : ''}" ${on(() => t.pickDay(d, hasSets))}>${s.confirmDay === d ? 'SWITCH?' : `${did ? '<span class="day__tick" aria-hidden="true">✓</span>' : ''}${d.length === 1 && 'ABC'.includes(d) ? 'DAY ' + d : shortDay(d)}`}</button>`;
+      return `<button class="day${sel ? ' is-on' : ''}${did ? ' is-done' : ''}" aria-pressed="${sel}" aria-label="${DAY_TITLES[d]}${did ? ', done' : ''}${isC && d === s.next ? ', up next' : ''}" ${on(() => t.pickDay(d, hasSets))}>${s.confirmDay === d ? 'SWITCH?' : `${did ? '<span class="day__tick" aria-hidden="true">✓</span>' : ''}${d.length === 1 && 'ABC'.includes(d) ? 'DAY ' + d : shortDay(d)}${isC && d === s.next ? '<small class="day__next">NEXT</small>' : ''}`}</button>`;
     }).join('');
     let html = `<header class="head">
       <div class="eyebrow">${esc(dateText(now))} · ${isC ? 'IN-BETWEEN DAY' : program.name}</div>
@@ -454,7 +453,7 @@ export function render(t, now) {
       : '<p>Health Connect sync works in the Android app, not in this preview.</p>',
       'Each finished session is written to Health Connect as a strength workout, and Day C cycling as a ride. Connecting also sends your past sessions. Deleting a session here removes it there too.');
     gh += section('STRAVA', t.strava ? stravaPanel() : '<p>Strava sync works in the Android app, not in this preview.</p>',
-      'Finished workouts post to Strava with every set, rep and weight. Warm-ups stay out. Deleting a session here does not remove it from Strava. Your Strava keys stay on this phone and are left out of backups.');
+      'Finished workouts post to Strava named for your program and lifts, like “StrongLifts 5×5: Squat, Bench & Row”, with every set, rep and weight. Warm-ups stay out. Deleting a session here does not remove it from Strava. Your Strava keys stay on this phone and are left out of backups.');
     gh += section('BACKUP', `<p class="note">Your log lives on this device. Uninstalling the app erases it, so save a backup somewhere safe now and then.</p>
       <div class="grid2"><button class="btn btn--ink" ${on(() => t.ui.shareBackup())}>SAVE BACKUP</button>
       <button class="btn btn--ghost" aria-expanded="${!!s.backupOpen}" ${on(() => t.setState({ backupOpen: !s.backupOpen, backupMsg: '' }))}>${s.backupOpen ? 'HIDE' : 'RESTORE'}</button></div>
@@ -469,7 +468,7 @@ export function render(t, now) {
     pages['setup-data'] = gh;
 
     if (page !== 'menu') return subHead(esc(PAGE_TITLES[page])) + pages[page];
-    const weights = Object.keys(LIFTS).filter((id) => s.program !== 'texas' || id !== 'row').map((id) => SHORT[id] + ' ' + fmt(s.weights[id])).join(' · ');
+    const weights = Object.keys(LIFTS).filter((id) => s.program !== 'texas' || id !== 'row').map((id) => LIFTS[id].short + ' ' + fmt(s.weights[id])).join(' · ');
     const sums = {
       'setup-program': PROGRAMS[s.program].name,
       'setup-lifts': weights,
@@ -646,7 +645,7 @@ export function render(t, now) {
       </div>
       <p><b>Each side:</b> ${L.plates.length ? L.plates.map(fmt).join(' + ') : 'nothing, just the bar'} · bar ${fmt(s.bar)} ${s.unit}</p>
       ${L.exact ? '' : `<p class="msg is-danger">Can’t make ${fmt(target)} with your plates. Closest is ${fmt(L.total)} ${s.unit}.</p>`}
-      <div class="calc__lifts">${Object.keys(LIFTS).map((id) => `<button class="link link--sm" ${on(() => setW(s.weights[id]))}>${SHORT[id]} ${fmt(s.weights[id])}</button>`).join('')}</div>
+      <div class="calc__lifts">${Object.keys(LIFTS).map((id) => `<button class="link link--sm" ${on(() => setW(s.weights[id]))}>${LIFTS[id].short} ${fmt(s.weights[id])}</button>`).join('')}</div>
     </section>`;
     return html;
   };
@@ -679,13 +678,6 @@ const ICONS = {
 };
 function icon(name) {
   return `<svg class="title__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[name]}</svg>`;
-}
-
-function doneThisWeek(s, now) {
-  const d = new Date(now);
-  const start = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
-  return new Set(s.history.filter((h) => new Date(h.date) >= start).map((h) => (h.workout === 'KB' ? 'C' : h.workout)));
 }
 
 // Line points and end dot for the last 12 values, oldest first.

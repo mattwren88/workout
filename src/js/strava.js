@@ -1,7 +1,7 @@
 // Posts finished sessions to Strava. No DOM and no Capacitor here: `http` and
 // `open` are passed in, so it runs under node:test.
 // Docs: https://developers.strava.com/docs/uploads/ (JSON strength format) and /docs/authentication/
-import { DAY_TITLES } from './programs.js';
+import { doneSets, workoutTitle, workoutNotes } from './summary.js';
 import { LIFTS } from './model.js';
 
 // Strava is moving this to https://api-v3.strava.com (available from January 4, 2027).
@@ -40,15 +40,11 @@ export function strengthFile(entry) {
   for (const l of entry.lifts || []) {
     if (l.id === 'x:cycle') continue;
     const id = l.id || Object.keys(LIFTS).find((k) => LIFTS[k].name === l.name);
-    const reps = (l.reps || '').trim().split(/\s+/);
-    reps.forEach((r, i) => {
-      const n = parseInt(r, 10), timed = r.endsWith('s'); // timed sets are logged as '30s'
-      if (!(n > 0)) return; // missed entirely: nothing was lifted
+    for (const { n, w, timed } of doneSets(l)) { // sets missed entirely are left out
       const set = { exercise_type: EXERCISES[id] || 'TOTAL_BODY_GENERIC', [timed ? 'duration' : 'repetitions']: n };
-      const w = l.ws ? l.ws[i] : l.w;
       if (typeof w === 'number') set.weight = toKg(w, l.unit);
       sets.push(set);
-    });
+    }
   }
   if (!sets.length) return null;
   return {
@@ -242,7 +238,8 @@ export class Strava {
         multipart: [
           { key: 'data_type', type: 'string', value: 'json' },
           { key: 'sport_type', type: 'string', value: 'WeightTraining' },
-          { key: 'name', type: 'string', value: '5×5 · ' + (DAY_TITLES[entry.workout] || 'Day ' + entry.workout) },
+          { key: 'name', type: 'string', value: workoutTitle(entry) },
+          { key: 'description', type: 'string', value: workoutNotes(entry) },
           { key: 'external_id', type: 'string', value: id },
           { key: 'file', type: 'base64File', value: base64(JSON.stringify(file)), contentType: 'application/json', fileName: id + '.json' }
         ]

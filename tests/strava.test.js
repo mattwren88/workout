@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Tracker, persisted, DAYC_LIB, LIFTS } from '../src/js/model.js';
+import { workoutTitle, workoutNotes } from '../src/js/summary.js';
 import { Strava, EXERCISES, REDIRECT, strengthFile } from '../src/js/strava.js';
 
 const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k), m }; };
@@ -91,6 +92,9 @@ test('posts a finished workout once, with every set in kilograms', async () => {
   await e.strava.sync();
   await e.strava.sync();
   assert.equal(e.uploads().length, 1);
+  const part = (k) => e.uploads()[0].multipart.find((p) => p.key === k).value;
+  assert.equal(part('name'), 'StrongLifts 5×5: Squat, Bench & Row');
+  assert.match(part('description'), /^Day A · 60 min\nSquat: 5×5 @ 225 lb\n/);
   const f = fileOf(e.uploads()[0]);
   assert.equal(f.version, '1.0');
   assert.equal(f.sets.length, 15);
@@ -195,4 +199,20 @@ test('disconnect and reset forget the keys', async () => {
   assert.equal(e.strava.connected, false);
   assert.equal(e.storage.getItem('fivebyfive.strava'), null);
   assert.ok(e.reqs.at(-1).url.endsWith('/revoke'));
+});
+
+test('titles and descriptions fit what was done', () => {
+  const lift = (id, name, w, reps, more) => ({ id, name, w, unit: 'lb', reps, ...more });
+  const a = { workout: 'A', program: 'sl', mins: 42, lifts: [
+    lift('squat', 'Squat', 185, '5 5 5 5 5'), lift('bench', 'Bench Press', 135, '5 5 4 0 0'), lift('row', 'Barbell Row', 95, '0 0 0 0 0'),
+    lift('x:pullup', 'Pull-ups', null, '8 8 8', { kind: 'bw' })] };
+  assert.equal(workoutNotes(a), 'Day A · 42 min\nSquat: 5×5 @ 185 lb\nBench Press: 5 5 4 @ 135 lb\nPull-ups: 3×8\nTotal lifted: 6,515 lb');
+  assert.equal(workoutTitle({ ...a, program: 'madcow', workout: 'F', lifts: [a.lifts[0]] }), 'Madcow 5×5: Squat');
+  assert.equal(workoutTitle({ ...a, lifts: [a.lifts[3]] }), 'StrongLifts 5×5: Day A');
+  assert.equal(workoutTitle({ ...a, program: undefined }), 'Lifting: Squat & Bench');
+  assert.match(workoutNotes({ workout: 'M', lifts: [lift('squat', 'Squat', 200, '5 5 5', { ws: [100, 150, 200] })] }), /^Monday\nSquat: 3×5 up to 200 lb\n/);
+  const c = { workout: 'C', mins: 20, lifts: [lift('x:cycle', 'Cycling', null, '', { kind: 'cardio' }), lift('x:kb_farmer', 'Farmer Carry', 35, '40s 40s 30s', { kind: 'kb' })] };
+  assert.equal(workoutTitle(c), 'Kettlebell Workout');
+  assert.equal(workoutNotes(c), '20 min\nFarmer Carry: 40s 40s 30s @ 35 lb');
+  assert.equal(workoutTitle({ workout: 'C', lifts: [a.lifts[3]] }), 'Accessory Workout');
 });
