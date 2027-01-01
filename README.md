@@ -42,6 +42,8 @@ lightest you own, lifts go up by at least 5 kg and warm-ups and deloads round to
 ## Day C
 Setup → Day C (or Edit Day C on the log) is its own list: add, remove and reorder exercises, and set weight, sets,
 reps or seconds, and rest for each. Make your own if it isn't in the library (`DAYC_LIB` in `model.js`).
+Turn on **Goes up** for an exercise and it adds reps after each session where you hit them all, then moves up in weight.
+Setup → My equipment lists your kettlebells; weights step between those. History → Progress charts work per session.
 Numbers there are separate from the same exercise used as a Day A or B accessory. Backups from before the list
 existed are converted when they load.
 

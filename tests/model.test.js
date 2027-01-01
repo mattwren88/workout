@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Tracker, persisted, STORAGE_KEY, healthRecords } from '../src/js/model.js';
+import { dayCRows } from '../src/js/view.js';
 
 const mem = (init) => {
   const m = new Map(init ? [[STORAGE_KEY, JSON.stringify(init)]] : []);
@@ -542,4 +543,97 @@ test('Day C: rest off leaves the timer alone; units convert; bad data is dropped
   const b = make({ saved: bad });
   assert.deepEqual(b.state.custom, []);
   assert.deepEqual(b.state.dayC, [{ key: 'goblet', sets: 3, reps: 100, rest: 90, w: 16 }]);
+});
+
+// ---------- kettlebells, Day C progression and charts ----------
+const cDay = (t, key, miss) => {
+  t.setMode('c');
+  const d = t.dayCExtras().find((x) => x.key === key);
+  for (let i = 0; i < d.sets; i++) t.tapSet(d.log, i, d.sets, d.reps, 0);
+  if (miss) t.tapSet(d.log, 0, d.sets, d.reps, 0);
+  t.advance(DAY);
+  t.finish();
+  return t.state.history[0].lifts[0].outcome;
+};
+
+test('kettlebells: weights step between the ones owned, else by the usual jump', () => {
+  const t = make();
+  t.stepDayC('goblet', 'w', 1);
+  assert.equal(itemOf(t, 'goblet').w, 40); // none listed
+  for (const w of [53, 26, 44, 99]) t.toggleBell(w); // 99 isn't a size
+  assert.deepEqual(t.bells(), [26, 44, 53]);
+  const seen = [];
+  for (const dir of [1, 1, 1, -1, -1, -1]) { t.stepDayC('goblet', 'w', dir); seen.push(itemOf(t, 'goblet').w); }
+  assert.deepEqual(seen, [44, 53, 53, 44, 26, 26]);
+  t.addDayC('kb_snatch');
+  assert.equal(itemOf(t, 'kb_snatch').w, 26); // starts at a bell you have
+  t.cycleAccDay('kbrow');
+  assert.equal(t.activeAccs()[0].w, 26); // accessories too: 35 is a tie, and the lighter bell wins
+});
+
+test('kettlebells: survive a restart, and switching units lands on owned bells', () => {
+  const t = make();
+  t.setUnit('kg'); t.toggleBell(12); t.toggleBell(20); t.setUnit('lb');
+  t.setUnit('kg');
+  assert.ok(t.state.dayC.every((x) => [12, 20].includes(x.w)));
+  const saved = persisted(t.state);
+  assert.deepEqual(make({ saved }).bells(), [12, 20]);
+  saved.bells = { kg: ['12', 7, 20], lb: 'x' };
+  assert.deepEqual(make({ saved }).state.bells, { lb: [], kg: [20] });
+  delete saved.bells;
+  assert.deepEqual(make({ saved }).state.bells, { lb: [], kg: [] });
+});
+
+test('Day C progression: reps climb, then the next bell, then hold at the heaviest', () => {
+  const t = make();
+  for (const w of [35, 44]) t.toggleBell(w);
+  assert.equal(cDay(t, 'goblet'), ''); // off by default
+  assert.equal(itemOf(t, 'goblet').reps, 5);
+  t.toggleProg('goblet');
+  t.setDayC('goblet', 'top', 6);
+  assert.equal(cDay(t, 'goblet', true), 'repeat');
+  assert.equal(cDay(t, 'goblet'), 'next ×6');
+  assert.equal(cDay(t, 'goblet', true), 'repeat');
+  assert.equal(cDay(t, 'goblet'), 'next 44 ×5');
+  assert.deepEqual(itemOf(t, 'goblet'), { key: 'goblet', sets: 3, reps: 5, rest: 90, w: 44, low: 5, top: 6 });
+  const b = make({ saved: persisted(t.state) });
+  cDay(b, 'goblet');
+  assert.equal(cDay(b, 'goblet'), 'heaviest bell');
+  assert.deepEqual([itemOf(b, 'goblet').w, itemOf(b, 'goblet').reps], [44, 6]);
+  assert.equal(itemOf(b, 'kbswing').reps, 10); // others untouched
+  b.toggleProg('goblet');
+  assert.ok(!('top' in itemOf(b, 'goblet')));
+});
+
+test('Day C progression: untapped sets do not count; timed and bodyweight; range stays in order', () => {
+  const t = make();
+  t.addDayC('plank'); t.toggleProg('plank'); t.toggleProg('kb_tgu');
+  assert.deepEqual([itemOf(t, 'plank').low, itemOf(t, 'plank').top], [30, 50]);
+  t.setMode('c'); t.tapSet('c:plank', 0, 3, 30, 0); t.finish();
+  assert.equal(t.state.history[0].lifts[0].outcome, 'repeat');
+  assert.equal(cDay(t, 'plank'), 'next ×35s');
+  assert.equal(cDay(t, 'kb_tgu'), 'next ×4'); // both sides
+  t.setDayC('plank', 'top', 35);
+  assert.equal(cDay(t, 'plank'), 'top of range');
+  t.setDayC('plank', 'top', 20);
+  assert.deepEqual([itemOf(t, 'plank').low, itemOf(t, 'plank').reps, itemOf(t, 'plank').top], [20, 20, 20]);
+  t.setDayC('plank', 'reps', 60);
+  assert.deepEqual([itemOf(t, 'plank').low, itemOf(t, 'plank').top], [20, 60]);
+  t.setDayC('plank', 'low', 90);
+  assert.deepEqual([itemOf(t, 'plank').reps, itemOf(t, 'plank').top], [90, 90]);
+});
+
+test('Day C charts: work per session, old keys included, Day A sessions and other units left out', () => {
+  const t = make();
+  const day = (n, workout, l) => ({ date: new Date(Date.UTC(2026, 8, n)).toISOString(), workout, lifts: [l] });
+  const swing = (id, w, unit, reps) => ({ id, name: 'Swing', kind: 'kb', w, unit, weightText: w + ' ' + unit, reps });
+  t.save({ history: [
+    day(5, 'C', swing('x:kbswing', 44, 'lb', '10 10 5')), day(4, 'A', swing('x:kbswing', 99, 'lb', '10')),
+    day(3, 'C', swing('x:kbswing', 16, 'kg', '10')), day(2, 'C', swing('x:kb_swing', 35, 'lb', '10 10 0')),
+    day(1, 'C', { id: 'x:goblet', name: 'Goblet Squat', w: 35, unit: 'lb', weightText: '35 lb', reps: '5' })
+  ] });
+  const rows = dayCRows(t);
+  assert.deepEqual(rows.map((r) => r.name), ['Two-Hand Swing']); // one goblet session isn't a trend
+  assert.match(rows[0].aria, /2 sessions.*from 700 to 1,100 lb, last at 44 lb/);
+  assert.equal(rows[0].delta, '35 → 44 lb');
 });

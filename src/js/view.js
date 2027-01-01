@@ -1,8 +1,8 @@
 // Turns Tracker state into HTML. Buttons carry data-act="<n>" pointing at a handler
 // collected during render; main.js dispatches clicks to them.
 import {
-  LIFTS, LADDER, ACC_LIB, PLATE_SIZES, THEMES, FONTS, DAYC_LIB, NAME_MAX, CYCLE, starterDayC, schemeLabel, barChoices,
-  fmt, round2, clock, plateJump, liftEntry, entryWeight, entryUnit
+  LIFTS, LADDER, ACC_LIB, PLATE_SIZES, THEMES, FONTS, DAYC_LIB, NAME_MAX, CYCLE, BELL_SIZES, repJump, schemeLabel, barChoices,
+  fmt, round2, clock, plateJump, liftEntry, extraEntry, entryWeight, entryUnit
 } from './model.js';
 import { PROGRAMS, DAY_TITLES, isLinear, daysFor, GUIDE, QUIZ, recommend } from './programs.js';
 
@@ -44,6 +44,12 @@ export function lastText(prev, target) {
   return 'last: ' + wt + ' · ' + (allHit ? 'all ' + target + 's' : (prev.reps || '').replace(/ · /g, ' '));
 }
 
+// Day C targets move between sessions, so "all 10s" goes by the reps done then.
+function lastExtraText(prev, target) {
+  const reps = ((prev && prev.reps) || '').split(' ').map((x) => parseInt(x, 10));
+  return lastText(prev, reps.length > 1 && reps[0] > 0 && reps.every((x) => x === reps[0]) ? reps[0] : target);
+}
+
 // Counts down to the rest target, then shows how long you've been over.
 export function restInfo(s, now) {
   const secs = s.restFrom ? Math.max(0, Math.floor((now - s.restFrom) / 1000)) : 0;
@@ -79,9 +85,11 @@ export function render(t, now) {
     return `<button class="seg${sel ? ' is-on' : ''} ${cls}" aria-pressed="${sel}" ${on(() => pick(val))}>${esc(label)}</button>`;
   }).join('');
 
-  const pm = (name, minus, plus) =>
-    `<button class="pm" aria-label="Lower ${esc(name)} weight" ${on(minus)}>&minus;</button>` +
-    `<button class="pm" aria-label="Raise ${esc(name)} weight" ${on(plus)}>+</button>`;
+  const pm = (name, minus, plus, ends = []) =>
+    `<button class="pm" aria-label="Lower ${esc(name)} weight" ${ends[0] ? 'disabled' : ''} ${on(minus)}>&minus;</button>` +
+    `<button class="pm" aria-label="Raise ${esc(name)} weight" ${ends[1] ? 'disabled' : ''} ${on(plus)}>+</button>`;
+  // At the lightest or heaviest bell owned, that button has nowhere to go.
+  const endsOf = (def) => [-1, 1].map((dir) => t.stepWeight(def, def.w, dir) === def.w);
 
   // Rest timer lives in the bottom dock so it stays visible while scrolling.
   const restBtn = () => {
@@ -280,8 +288,8 @@ export function render(t, now) {
             : '<div class="weight weight--sm">BW</div>'}
         </div>
         ${setButtons(key, def.sets, def.reps, def.rest, opts)}
-        <div class="lift__foot"><div>${esc(lastText(t.lastExtra(def), def.reps))}</div></div>
-        ${open ? `<div class="warm"><div class="warm__adjust"><span class="note">Adjust weight</span><div class="pms">${pm(def.name, step(-1), step(1))}</div></div>
+        <div class="lift__foot"><div>${esc(lastExtraText(t.lastExtra(def), def.reps))}</div></div>
+        ${open ? `<div class="warm"><div class="warm__adjust"><span class="note">Adjust weight</span><div class="pms">${pm(def.name, step(-1), step(1), endsOf(def))}</div></div>
           ${onC ? `<button class="link link--sm" ${on(() => editDayC(def.key))}>Sets, reps &amp; rest →</button>` : ''}</div>` : ''}
       </div></section>`;
   };
@@ -291,15 +299,19 @@ export function render(t, now) {
     const n = s.history.length;
     let html = `<header class="head head--plain"><div class="eyebrow">${n}${n === 1 ? ' SESSION' : ' SESSIONS'}</div><h1 class="title">${icon('history')}History</h1></header>`;
     if (!n) return html + '<p class="note note--pad">No sessions logged yet. Finish one and it lands here with the weight for next time.</p>';
-    const rows = progressRows(s);
-    if (rows.length) {
-      html += '<section class="progress"><h2 class="label">PROGRESS</h2>' + rows.map((p) => `
+    const liftRows = progressRows(s), cRows = dayCRows(t);
+    if (liftRows.length || cRows.length) {
+      const onC = cRows.length > 0 && (s.chart === 'c' || !liftRows.length);
+      html += `<section class="progress${onC ? ' progress--c' : ''}"><h2 class="label">PROGRESS</h2>`
+        + (liftRows.length && cRows.length ? `<div class="grid2 progress__pick">${seg([['lifts', 'LIFTS'], ['c', 'DAY C']], onC ? 'c' : 'lifts', (chart) => t.setState({ chart }))}</div>` : '')
+        + (onC ? '<p class="note note--wrap">Work per session: weight × reps, or total reps or seconds.</p>' : '')
+        + (onC ? cRows : liftRows).map((p) => `
         <div class="progress__row">
           <div class="stripe stripe--thin" style="background:${p.color}"></div>
-          <div class="grow"><div class="progress__name">${p.name}</div><div class="note">${esc(p.delta)}</div></div>
+          <div class="grow"><div class="progress__name">${esc(p.name)}</div><div class="note">${esc(p.delta)}</div></div>
           <svg width="110" height="36" viewBox="0 0 110 36" role="img" aria-label="${esc(p.aria)}"><title>${esc(p.aria)}</title>
-            <polyline points="${p.points}" fill="none" stroke="${p.stroke}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-            <circle cx="${p.endX}" cy="${p.endY}" r="4" fill="${p.stroke}" stroke-width="2" style="stroke:var(--paper)"/></svg>
+            <polyline points="${p.points}" fill="none" style="stroke:${p.stroke}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+            <circle cx="${p.endX}" cy="${p.endY}" r="4" stroke-width="2" style="fill:${p.stroke};stroke:var(--paper)"/></svg>
           <div class="progress__now">${p.current}</div>
         </div>`).join('') + '</section>';
     }
@@ -410,6 +422,10 @@ export function render(t, now) {
       }).join('')}
       ${adder('plate', 'ADD A SIZE', PLATE_SIZES[s.unit].filter((p) => !(owned[p] > 0)).map((p) => [fmt(p) + ' ' + s.unit, () => t.setPairs(p, 1)]))}
       <button class="link" ${on(() => t.setState({ tab: 'plates' }))}>Plate calculator →</button>`, 'Pounds and kilograms keep separate plate lists.');
+    const bells = t.bells(), lacking = [...new Set(t.dayCExtras().concat(t.activeAccs()).filter((d) => d.kind === 'kb' && !bells.includes(d.w)).map((d) => d.name))];
+    gh += section(`MY KETTLEBELLS (${s.unit.toUpperCase()})`, `<p class="note">Tap the ones you have. Kettlebell weights then step between them. With none picked, they move ${s.unit === 'kg' ? '4 kg' : '5 lb'} at a time.</p>
+      <div class="bells">${BELL_SIZES[s.unit].map((w) => `<button class="seg${bells.includes(w) ? ' is-on' : ''}" aria-pressed="${bells.includes(w)}" aria-label="${w} ${s.unit} kettlebell" ${on(() => t.toggleBell(w))}>${w}</button>`).join('')}</div>
+      ${bells.length && lacking.length ? `<p class="note">Set to a weight you don’t have: ${esc(lacking.join(', '))}.</p>` : ''}`);
     pages['setup-gear'] = gh;
     gh = '';
     gh += section('UNITS', `<div class="grid2">${seg([['lb', 'POUNDS'], ['kg', 'KILOGRAMS']], s.unit, (u) => t.setUnit(u))}</div>`,
@@ -459,7 +475,7 @@ export function render(t, now) {
       'setup-lifts': weights,
       'setup-acc': (inUse.length ? inUse.length + (inUse.length === 1 ? ' accessory' : ' accessories') : 'No accessories'),
       'setup-dayc': t.dayCItems().map((d) => d.name).join(' · ') || 'Nothing yet',
-      'setup-gear': fmt(s.bar) + ' ' + s.unit + ' bar · ' + fmt(plateJump(s)) + ' ' + s.unit + ' jumps',
+      'setup-gear': fmt(s.bar) + ' ' + s.unit + ' bar · ' + fmt(plateJump(s)) + ' ' + s.unit + ' jumps' + (bells.length ? ' · ' + bells.length + (bells.length === 1 ? ' bell' : ' bells') : ''),
       'setup-units': (s.unit === 'kg' ? 'Kilograms' : 'Pounds') + ' · ' + clock(s.restGood) + ' rest',
       'setup-look': THEMES.find((x) => x.id === s.theme).name + ' · ' + FONTS.find((x) => x.id === s.font).name,
       'setup-data': [s.healthSync && 'Google Health on', t.strava && t.strava.connected && 'Strava on', 'Backup'].filter(Boolean).join(' · ')
@@ -472,20 +488,31 @@ export function render(t, now) {
   const dayCPage = () => {
     const items = t.dayCItems();
     const line = (label, body) => `<div class="opt"><span class="opt__label">${label}</span>${body}</div>`;
-    const stepper = (what, value, down, up) => `<div class="opt__w"><button class="pm" aria-label="Lower ${esc(what)}" ${on(down)}>&minus;</button>${value}<button class="pm" aria-label="Raise ${esc(what)}" ${on(up)}>+</button></div>`;
+    const stepper = (what, value, down, up, ends = []) => `<div class="opt__w"><button class="pm" aria-label="Lower ${esc(what)}" ${ends[0] ? 'disabled' : ''} ${on(down)}>&minus;</button>${value}<button class="pm" aria-label="Raise ${esc(what)}" ${ends[1] ? 'disabled' : ''} ${on(up)}>+</button></div>`;
     const typed = (d, field, label) => `<input class="cfg__w num" type="number" inputmode="decimal" step="any" min="0" value="${fmt(d[field])}" aria-label="${esc(d.name)} ${label}" data-num="dayc:${d.key}:${field}">`;
-    const field = (d, f, label) => stepper(d.name + ' ' + label, typed(d, f, label), () => t.stepDayC(d.key, f, -1), () => t.stepDayC(d.key, f, 1));
+    const field = (d, f, label) => stepper(d.name + ' ' + label, typed(d, f, label), () => t.stepDayC(d.key, f, -1), () => t.stepDayC(d.key, f, 1), f === 'w' ? endsOf(d) : []);
+    const unitOf = (d) => (d.timed ? 's' : '');
+    // Says in words what happens next, so the numbers above make sense.
+    const progText = (d) => {
+      const jump = repJump(d), up = d.w == null ? null : t.stepWeight(d, d.w, 1), u = unitOf(d);
+      const atTop = up == null ? 'it holds there' : (up > d.w ? `it goes up to ${fmt(up)} ${s.unit} and back to ${d.low}${u}` : 'it holds, since that’s your heaviest bell');
+      return `Hit every set and it adds ${jump}${d.timed ? ' seconds' : (jump === 1 ? ' rep' : ' reps')} next time. Once you hit ${d.top}${u}, ${atTop}.`;
+    };
     const row = (d, i) => {
       const id = 'c:' + d.key, isOpen = s.openLift === id, ride = d === CYCLE;
-      const sum = ride ? 'tap when done' : [srText(d), d.rest ? 'rest ' + clock(d.rest) : 'no rest timer', d.note].filter(Boolean).join(' · ');
+      const sum = ride ? 'tap when done' : [srText(d) + (d.top == null ? '' : ' → ' + d.top + unitOf(d)), d.rest ? 'rest ' + clock(d.rest) : 'no rest timer', d.note].filter(Boolean).join(' · ');
       const val = ride ? s.cycleMins + ' min' : (d.w == null ? 'BW' : fmt(d.w) + ' ' + s.unit);
       const restText = `<span class="cfg__w">${d.rest ? clock(d.rest) : 'OFF'}</span>`;
       const fields = ride
         ? line('Minutes', stepper('cycling minutes', `<span class="cfg__w">${s.cycleMins}</span>`, () => t.adjustCycle(-1), () => t.adjustCycle(1)))
         : (s.custom.some((c) => c.key === d.key) ? line('Name', `<input class="field field--name" type="text" maxlength="${NAME_MAX}" value="${esc(d.name)}" aria-label="Exercise name" data-name="${d.key}">`) : '')
-          + (d.w == null ? '' : line('Weight (' + s.unit + ')', field(d, 'w', 'weight')))
+          + (d.w == null ? '' : line('Weight (' + s.unit + ')', field(d, 'w', 'weight'))
+            + (d.kind === 'kb' && t.bells().length && !t.bells().includes(d.w) ? `<p class="note">${fmt(d.w)} ${s.unit} isn’t one of your bells. Tap − or + for one that is.</p>` : ''))
           + line('Sets', field(d, 'sets', 'sets'))
           + line(d.timed ? 'Seconds' : 'Reps', field(d, 'reps', d.timed ? 'seconds' : 'reps'))
+          + line('Goes up', `<button class="seg seg--day${d.top == null ? '' : ' is-on'}" aria-pressed="${d.top != null}" aria-label="${esc(d.name)} progression" ${on(() => t.toggleProg(d.key))}>${d.top == null ? 'OFF' : 'ON'}</button>`)
+          + (d.top == null ? '' : line(d.timed ? 'From seconds' : 'From reps', field(d, 'low', 'lowest ' + (d.timed ? 'seconds' : 'reps')))
+            + line(d.timed ? 'To seconds' : 'To reps', field(d, 'top', 'highest ' + (d.timed ? 'seconds' : 'reps'))) + `<p class="note">${progText(d)}</p>`)
           + line('Rest', stepper(d.name + ' rest', restText, () => t.stepDayC(d.key, 'rest', -1), () => t.stepDayC(d.key, 'rest', 1)));
       return `<div class="group${isOpen ? ' is-open' : ''}">
         <button class="group__head" aria-expanded="${isOpen}" ${on(() => t.setState({ openLift: isOpen ? null : id }))}>
@@ -502,7 +529,7 @@ export function render(t, now) {
     let html = items.map(row).join('');
     if (!items.length) {
       html += `<p class="note note--pad">Nothing on Day C yet. Add exercises below, or start from the kettlebell routine: halos, goblet squats, swings and get-ups.</p>
-        <button class="btn btn--ghost btn--wide" ${on(() => t.save({ dayC: starterDayC(s.unit) }))}>USE THE KETTLEBELL ROUTINE</button>`;
+        <button class="btn btn--ghost btn--wide" ${on(() => t.useStarterDayC())}>USE THE KETTLEBELL ROUTINE</button>`;
     }
     html += `<section class="block"><button class="btn ${open ? 'btn--ghost' : 'btn--ink'}" aria-expanded="${open}" ${on(() => t.setState({ adding: open ? null : 'dayc', confirmDel: null }))}>${open ? 'DONE ADDING' : 'ADD AN EXERCISE'}</button>
       ${open ? addPanel() : ''}
@@ -661,6 +688,20 @@ function doneThisWeek(s, now) {
   return new Set(s.history.filter((h) => new Date(h.date) >= start).map((h) => (h.workout === 'KB' ? 'C' : h.workout)));
 }
 
+// Line points and end dot for the last 12 values, oldest first.
+function sparkline(values) {
+  const shown = values.slice(-12), W = 110, H = 36, pad = 5;
+  const min = Math.min(...shown), max = Math.max(...shown);
+  const coords = shown.map((v, i) => {
+    const x = shown.length === 1 ? W - pad : pad + (i / (shown.length - 1)) * (W - pad * 2);
+    const y = max === min ? H / 2 : pad + (1 - (v - min) / (max - min)) * (H - pad * 2);
+    return [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+  });
+  if (coords.length === 1) coords.unshift([pad, coords[0][1]]);
+  const end = coords[coords.length - 1];
+  return { points: coords.map((c) => c.join(',')).join(' '), endX: end[0], endY: end[1] };
+}
+
 export function progressRows(s) {
   const chrono = s.history.slice().reverse();
   const rows = [];
@@ -673,23 +714,40 @@ export function progressRows(s) {
       }
     }));
     if (!pts.length) continue;
-    const shown = pts.slice(-12);
-    const W = 110, H = 36, pad = 5;
-    const min = Math.min(...shown.map((p) => p.w)), max = Math.max(...shown.map((p) => p.w));
-    const coords = shown.map((p, i) => {
-      const x = shown.length === 1 ? W - pad : pad + (i / (shown.length - 1)) * (W - pad * 2);
-      const y = max === min ? H / 2 : pad + (1 - (p.w - min) / (max - min)) * (H - pad * 2);
-      return [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
-    });
-    if (coords.length === 1) coords.unshift([pad, coords[0][1]]);
-    const end = coords[coords.length - 1];
     const first = pts[0].w, current = s.weights[id], diff = Math.round((current - first) * 100) / 100;
     rows.push({
-      name: lift.name, color: lift.color, stroke: lift.stroke,
-      points: coords.map((c) => c.join(',')).join(' '),
-      endX: end[0], endY: end[1], current: fmt(current),
+      name: lift.name, color: lift.color, stroke: lift.stroke, ...sparkline(pts.map((p) => p.w)), current: fmt(current),
       delta: (diff > 0 ? '+' : '') + fmt(diff) + ' ' + s.unit + ' · ' + shortDate(pts[0].date),
       aria: lift.name + ': ' + pts.length + ' sessions, from ' + fmt(first) + ' to ' + fmt(pts[pts.length - 1].w) + ' ' + s.unit + ', next ' + fmt(current)
+    });
+  }
+  return rows;
+}
+
+// One row per exercise on the Day C list with two or more Day C sessions. Plots
+// work done (weight × reps; total reps or seconds without that), because the
+// weight alone sits still while reps climb.
+export function dayCRows(t) {
+  const s = t.state, rows = [];
+  const days = s.history.filter((h) => h.workout === 'C' || h.workout === 'KB').reverse();
+  for (const d of t.dayCExtras()) {
+    const weighted = d.w != null && !d.timed, pts = [];
+    for (const h of days) {
+      const l = (h.lifts || []).find((x) => extraEntry(x, d));
+      if (!l || (d.w != null && entryUnit(l, s.unit) !== s.unit)) continue;
+      const reps = (l.reps || '').split(/\s+/).reduce((sum, x) => sum + (parseInt(x, 10) || 0), 0);
+      const w = entryWeight(l), v = round2(weighted ? reps * w : reps);
+      if (!isNaN(v)) pts.push({ v, w, date: h.date });
+    }
+    if (pts.length < 2) continue;
+    const first = pts[0], last = pts[pts.length - 1], num = (v) => v.toLocaleString();
+    const unit = weighted ? s.unit : (d.timed ? 'sec' : 'reps'), diff = round2(last.v - first.v);
+    const change = diff ? (diff > 0 ? '+' : '') + num(diff) + (weighted ? '' : ' ' + unit) : 'no change';
+    rows.push({
+      name: d.name, color: d.kind === 'kb' ? INK : ACC_COLOR, stroke: INK, ...sparkline(pts.map((p) => p.v)), current: num(last.v),
+      // Once the weight has moved, that's the headline; the line shows the rest.
+      delta: d.w == null ? change : (first.w === last.w ? fmt(last.w) + ' ' + s.unit + ' · ' + change : fmt(first.w) + ' → ' + fmt(last.w) + ' ' + s.unit),
+      aria: `${d.name}: ${pts.length} sessions since ${shortDate(first.date)}, work from ${num(first.v)} to ${num(last.v)} ${unit}` + (d.w == null ? '' : `, last at ${fmt(last.w)} ${s.unit}`)
     });
   }
   return rows;
