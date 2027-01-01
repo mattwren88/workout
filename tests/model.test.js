@@ -637,3 +637,19 @@ test('Day C charts: work per session, old keys included, Day A sessions and othe
   assert.match(rows[0].aria, /2 sessions.*from 700 to 1,100 lb, last at 44 lb/);
   assert.equal(rows[0].delta, '35 → 44 lb');
 });
+
+test('day ticks clear when the rotation comes round; Day C clears at the next lift', () => {
+  const t = make(), ticks = () => [...t.doneThisRound()].sort().join('');
+  const lift = () => { const it = t.plan()[0]; t.tapSet(it.id, 0, it.sets.length, it.sets[0].reps, 0); t.advance(DAY); t.finish(); };
+  assert.equal(ticks(), '');
+  lift(); assert.deepEqual([t.state.next, ticks()], ['B', 'A']);
+  cDay(t, 'goblet');
+  assert.deepEqual([t.state.mode, t.state.next, ticks()], ['bar', 'B', 'AC']); // back on what's next
+  lift(); assert.deepEqual([t.state.next, ticks()], ['A', '']);
+  cDay(t, 'goblet'); assert.equal(ticks(), 'C');
+  lift(); assert.equal(ticks(), 'A');
+  t.pickDay('A'); assert.equal(ticks(), ''); // doing A again
+  t.setProgram('madcow'); assert.equal(ticks(), '');
+  lift(); lift(); assert.deepEqual([t.state.next, ticks()], ['F', 'MW']);
+  lift(); assert.deepEqual([t.state.next, ticks()], ['M', '']);
+});

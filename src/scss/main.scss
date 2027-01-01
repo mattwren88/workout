@@ -540,7 +540,7 @@ textarea,
   writing-mode: vertical-rl;
 }
 
-// Day picker: today's workout + this week's done marks
+// Day picker: today's workout + this round's done marks
 .days { display: flex; gap: 8px; }
 
 .day {
@@ -557,6 +557,7 @@ textarea,
 }
 
 .day__tick { margin-right: 5px; color: var(--go); }
+.day__next { display: block; font-size: 9px; letter-spacing: 0.08em; }
 .day.is-done:not(.is-on) { color: var(--muted); border-style: dashed; }
 .day.is-on .day__tick { color: var(--on-fill); }
 

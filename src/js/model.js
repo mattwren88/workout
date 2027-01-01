@@ -2,15 +2,16 @@
 // Ported from reference/Main.dc.html (the Claude Design prototype).
 
 import { planFor, daysFor, madcowBump, isLinear } from './programs.js';
+import { workoutTitle } from './summary.js';
 
 export const STORAGE_KEY = 'fivebyfive.v1';
 
 export const LIFTS = {
-  squat: { name: 'Squat', barWarm: true, color: '#FF5A36', stroke: '#D9401E' },
-  bench: { name: 'Bench Press', barWarm: true, color: '#2D5BFF', stroke: '#2D5BFF' },
-  row: { name: 'Barbell Row', barWarm: false, color: '#F2B800', stroke: '#B88A00' },
-  ohp: { name: 'Overhead Press', barWarm: true, color: '#1FA57A', stroke: '#178A65' },
-  dead: { name: 'Deadlift', barWarm: false, color: '#9B6BFF', stroke: '#7A48E6' }
+  squat: { name: 'Squat', short: 'Squat', barWarm: true, color: '#FF5A36', stroke: '#D9401E' },
+  bench: { name: 'Bench Press', short: 'Bench', barWarm: true, color: '#2D5BFF', stroke: '#2D5BFF' },
+  row: { name: 'Barbell Row', short: 'Row', barWarm: false, color: '#F2B800', stroke: '#B88A00' },
+  ohp: { name: 'Overhead Press', short: 'Press', barWarm: true, color: '#1FA57A', stroke: '#178A65' },
+  dead: { name: 'Deadlift', short: 'Deadlift', barWarm: false, color: '#9B6BFF', stroke: '#7A48E6' }
 };
 
 export const SCHEMES = {
@@ -345,10 +346,9 @@ export function healthRecords(entry) {
   const lifts = entry.lifts || [];
   const ride = lifts.find((l) => l.id === 'x:cycle');
   const work = lifts.filter((l) => l !== ride);
-  const name = entry.workout === 'KB' ? 'Kettlebell' : 'Day ' + entry.workout;
   const notes = work.map((l) => l.name + ' · ' + l.weightText + (l.reps ? ' · ' + l.reps : '')).join('\n');
   const out = [];
-  if (work.length) out.push({ id: healthId(entry), type: 'strength', start, end, title: '5×5 ' + name, notes });
+  if (work.length) out.push({ id: healthId(entry), type: 'strength', start, end, title: workoutTitle(entry), notes });
   if (ride) {
     const ms = (parseInt(ride.weightText, 10) || 30) * 60000;
     const rEnd = work.length ? start : end;
@@ -850,6 +850,23 @@ export class Tracker {
     this.save(patch);
   }
 
+  /**
+   * Days to tick. Lifting days are ticked until the rotation comes back round, so
+   * what's up next is never ticked. Day C is ticked until the next lifting workout.
+   */
+  doneThisRound() {
+    const days = daysFor(this.state.program), done = new Set();
+    let at = days.indexOf(this.state.next);
+    for (const h of this.state.history) {
+      const isC = h.workout === 'C' || h.workout === 'KB', i = days.indexOf(h.workout);
+      if (isC) { if (![...done].some((d) => d !== 'C')) done.add('C'); continue; }
+      if (i < 0 || i >= at) break;
+      done.add(h.workout);
+      at = i;
+    }
+    return done;
+  }
+
   swapWorkout() {
     this.save({ next: this.nextDay(), sets: {}, sessionStart: null, openWarm: null, restFrom: null, restLift: null });
   }
@@ -929,7 +946,8 @@ export class Tracker {
       items.forEach((d) => { delete cSets[d.log]; });
       this.save({
         history: [{ date, start: s.sessionStart || undefined, workout: 'C', mins: this.sessionMins(), lifts: cLogged }].concat(s.history),
-        dayC, sets: cSets, cycleDone: false, sessionStart: null, tab: 'history', confirmFinish: false, restFrom: null, restLift: null
+        // Back to the lifting day that's up next.
+        mode: 'bar', dayC, sets: cSets, cycleDone: false, sessionStart: null, tab: 'history', confirmFinish: false, restFrom: null, restLift: null
       });
       return;
     }

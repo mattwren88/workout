@@ -49,6 +49,7 @@ existed are converted when they load.
 
 ## Strava
 Setup → Sync & backup → Strava posts each finished workout with its sets, reps and weights (`src/js/strava.js`).
+The title and description come from `src/js/summary.js`.
 It needs a Strava subscription and your own API app from <https://www.strava.com/settings/api>, with the
 Authorization Callback Domain set to `localhost`. Paste the Client ID and Secret into the app; they stay on the
 phone, outside backups. Strava's API can't delete activities, so remove those on Strava.
